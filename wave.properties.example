@@ -1,0 +1,7 @@
+# Copy to wave.properties (git-ignored) for local builds, or set these as
+# GitHub Actions secrets / environment variables for CI builds.
+BASE44_APP_ID=your_base44_app_id
+WAVE_SITE_URL=https://your-wave-site.base44.app
+# Optional
+BASE44_API_URL=https://base44.app
+WAVE_FUNCTIONS_URL=

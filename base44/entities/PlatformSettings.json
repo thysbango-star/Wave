@@ -1,0 +1,64 @@
+{
+  "name": "PlatformSettings",
+  "description": "Platform settings (single row)",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Always 'global'"
+    },
+    "announcement": {
+      "type": "string"
+    },
+    "uploads_enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "applications_open": {
+      "type": "boolean",
+      "default": true
+    },
+    "max_upload_mb": {
+      "type": "number",
+      "default": 50
+    },
+    "spotify_links_enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "registration_notice": {
+      "type": "string"
+    },
+    "content_policy": {
+      "type": "string"
+    },
+    "copyright_policy": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

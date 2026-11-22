@@ -1,0 +1,89 @@
+{
+  "name": "MusicianApplication",
+  "description": "Become a Wave Musician",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "username": {
+      "type": "string"
+    },
+    "artist_name": {
+      "type": "string"
+    },
+    "genre": {
+      "type": "string"
+    },
+    "bio": {
+      "type": "string"
+    },
+    "links": {
+      "type": "string"
+    },
+    "sample_url": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "rights_ack": {
+      "type": "boolean",
+      "default": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ],
+      "default": "pending"
+    },
+    "admin_notes": {
+      "type": "string",
+      "description": "Internal only"
+    },
+    "decision_note": {
+      "type": "string",
+      "description": "Shown to applicant"
+    },
+    "reviewed_by": {
+      "type": "string"
+    },
+    "reviewed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "user_id",
+    "artist_name",
+    "status"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

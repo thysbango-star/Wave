@@ -1,0 +1,102 @@
+{
+  "name": "Report",
+  "description": "Content / copyright report",
+  "type": "object",
+  "properties": {
+    "reporter_id": {
+      "type": "string"
+    },
+    "contact_email": {
+      "type": "string"
+    },
+    "target_type": {
+      "type": "string",
+      "enum": [
+        "track",
+        "artist",
+        "user",
+        "playlist",
+        "album"
+      ],
+      "default": "track"
+    },
+    "target_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "copyright",
+        "abuse",
+        "spam",
+        "explicit_unlabelled",
+        "impersonation",
+        "other"
+      ],
+      "default": "other"
+    },
+    "details": {
+      "type": "string"
+    },
+    "rights_owner": {
+      "type": "string"
+    },
+    "original_work": {
+      "type": "string"
+    },
+    "good_faith": {
+      "type": "boolean",
+      "default": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "investigating",
+        "resolved",
+        "dismissed"
+      ],
+      "default": "open"
+    },
+    "admin_notes": {
+      "type": "string"
+    },
+    "action_taken": {
+      "type": "string"
+    },
+    "handled_by": {
+      "type": "string"
+    },
+    "handled_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "target_type",
+    "target_id",
+    "reason"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

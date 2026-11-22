@@ -1,0 +1,216 @@
+package app.wave.android.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.wave.android.WaveApp
+import app.wave.android.data.SearchResults
+import app.wave.android.ui.components.AlbumCarousel
+import app.wave.android.ui.components.ArtistCarousel
+import app.wave.android.ui.components.Chip
+import app.wave.android.ui.components.EmptyState
+import app.wave.android.ui.components.LocalNav
+import app.wave.android.ui.components.PlaylistCarousel
+import app.wave.android.ui.components.SectionHeader
+import app.wave.android.ui.components.TrackRow
+import app.wave.android.ui.components.WaveLoader
+import app.wave.android.ui.components.glass
+import app.wave.android.ui.components.rememberLoad
+import app.wave.android.ui.theme.Wave
+import kotlinx.coroutines.delay
+
+private val TABS = listOf("all" to "All", "tracks" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists", "genres" to "Genres")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SearchScreen(bottomPadding: Dp) {
+    val app = WaveApp.instance
+    val nav = LocalNav.current
+    val focus = LocalFocusManager.current
+    val playerState by app.player.state.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableStateOf("all") }
+    var results by remember { mutableStateOf<SearchResults?>(null) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var recent by remember { mutableStateOf(app.session.recentSearches()) }
+    val genres = rememberLoad("genres") { app.api.home().genres }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(query, tab) {
+        val q = query.trim()
+        if (q.isEmpty()) { results = null; suggestions = emptyList(); loading = false; return@LaunchedEffect }
+        delay(280) // debounce
+        loading = true
+        error = null
+        runCatching { app.api.suggest(q) }.onSuccess { suggestions = it.filter { s -> !s.equals(q, true) } }
+        runCatching { app.api.search(q, tab) }
+            .onSuccess { results = it }
+            .onFailure { error = it.message }
+        loading = false
+    }
+
+    fun commit(q: String) {
+        if (q.isBlank()) return
+        app.session.pushRecentSearch(q)
+        recent = app.session.recentSearches()
+        focus.clearFocus()
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+        item {
+            Text("Search", color = Wave.White, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 16.dp, bottom = 12.dp))
+            Row(
+                Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(54.dp).glass(RoundedCornerShape(50), strong = true).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = Wave.Muted)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Songs, artists, albums, genres", color = Wave.Faint, style = MaterialTheme.typography.bodyLarge)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Wave.White),
+                        cursorBrush = SolidColor(Wave.Electric),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { commit(query) }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    )
+                }
+                if (query.isNotEmpty()) IconButton(onClick = { query = ""; results = null }) { Icon(Icons.Rounded.Close, "Clear search", tint = Wave.Muted) }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (query.isBlank()) {
+            if (recent.isNotEmpty()) {
+                item { SectionHeader("Recent searches", action = "Clear", onAction = { app.session.clearRecentSearches(); recent = emptyList() }) }
+                items(recent) { r ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { query = r }.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.History, null, tint = Wave.Muted, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Text(r, color = Wave.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.NorthWest, null, tint = Wave.Faint, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            val g = genres.value.orEmpty()
+            item { SectionHeader("Browse genres") }
+            if (g.isEmpty()) item { Text("Genres appear here as musicians publish.", color = Wave.Muted, modifier = Modifier.padding(horizontal = 20.dp)) }
+            else item {
+                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    g.forEach { GenreTile(it) { nav.genre(it) } }
+                }
+            }
+            return@LazyColumn
+        }
+
+        if (suggestions.isNotEmpty()) item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(suggestions) { s ->
+                    Row(
+                        Modifier.glass(RoundedCornerShape(50)).clickable { query = s; commit(s) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Search, null, tint = Wave.Muted, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(s, color = Wave.White, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(TABS) { (k, v) -> Chip(v, tab == k) { tab = k } }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        val r = results
+        when {
+            loading && r == null -> item { Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { WaveLoader() } }
+            error != null && r == null -> item { EmptyState("Search is unavailable", error ?: "") }
+            r == null -> {}
+            r.isEmpty -> item { EmptyState("No results for “${query.trim()}”", "Check the spelling, or try an artist, song or genre.") }
+            else -> {
+                if (loading) item { Box(Modifier.fillMaxWidth().padding(4.dp), contentAlignment = Alignment.Center) { WaveLoader(Modifier.size(20.dp)) } }
+                if (r.tracks.isNotEmpty()) {
+                    item { SectionHeader("Songs") }
+                    items(r.tracks.size) { i ->
+                        val t = r.tracks[i]
+                        TrackRow(
+                            t, onClick = { commit(query); app.player.play(r.tracks, i, "Search · ${query.trim()}") },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            isCurrent = playerState.current?.id == t.id, isPlaying = playerState.isPlaying,
+                            onMore = { nav.trackActions(t) },
+                        )
+                    }
+                }
+                if (r.artists.isNotEmpty()) { item { SectionHeader("Artists") }; item { ArtistCarousel(r.artists) } }
+                if (r.albums.isNotEmpty()) { item { SectionHeader("Albums") }; item { AlbumCarousel(r.albums) } }
+                if (r.playlists.isNotEmpty()) { item { SectionHeader("Playlists") }; item { PlaylistCarousel(r.playlists) } }
+                if (r.genres.isNotEmpty()) {
+                    item { SectionHeader("Genres") }
+                    item {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(r.genres) { g -> GenreTile(g) { nav.genre(g) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

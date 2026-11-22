@@ -1,0 +1,66 @@
+{
+  "name": "Upload",
+  "description": "Upload ledger",
+  "type": "object",
+  "properties": {
+    "owner_id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "audio",
+        "artwork",
+        "avatar",
+        "banner",
+        "playlist",
+        "apk"
+      ],
+      "default": "audio"
+    },
+    "file_ref": {
+      "type": "string",
+      "description": "Private URI (audio) or public URL"
+    },
+    "file_name": {
+      "type": "string"
+    },
+    "size": {
+      "type": "number",
+      "default": 0
+    },
+    "mime": {
+      "type": "string"
+    },
+    "used_by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "owner_id",
+    "kind",
+    "file_ref"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

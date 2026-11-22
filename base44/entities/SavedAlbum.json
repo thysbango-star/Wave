@@ -1,0 +1,39 @@
+{
+  "name": "SavedAlbum",
+  "description": "Album saved to library",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string"
+    },
+    "album_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "album_id"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

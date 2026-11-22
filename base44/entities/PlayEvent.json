@@ -1,0 +1,45 @@
+{
+  "name": "PlayEvent",
+  "description": "One real play",
+  "type": "object",
+  "properties": {
+    "track_id": {
+      "type": "string"
+    },
+    "artist_id": {
+      "type": "string"
+    },
+    "user_id": {
+      "type": "string"
+    },
+    "client": {
+      "type": "string",
+      "description": "web | android"
+    }
+  },
+  "required": [
+    "track_id"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

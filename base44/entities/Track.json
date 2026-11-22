@@ -1,0 +1,124 @@
+{
+  "name": "Track",
+  "description": "A song. Audio lives in private storage.",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "artist_id": {
+      "type": "string",
+      "description": "WaveProfile id"
+    },
+    "artist_name": {
+      "type": "string"
+    },
+    "owner_email": {
+      "type": "string"
+    },
+    "album_id": {
+      "type": "string"
+    },
+    "album_title": {
+      "type": "string"
+    },
+    "genre": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "release_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "lyrics": {
+      "type": "string"
+    },
+    "explicit": {
+      "type": "boolean",
+      "default": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "published",
+        "private",
+        "taken_down"
+      ],
+      "default": "draft",
+      "description": "published = public & discoverable"
+    },
+    "takedown_reason": {
+      "type": "string"
+    },
+    "audio_uri": {
+      "type": "string",
+      "description": "PRIVATE storage URI \u2014 never sent to clients"
+    },
+    "artwork_url": {
+      "type": "string"
+    },
+    "duration_sec": {
+      "type": "number",
+      "default": 0
+    },
+    "file_size": {
+      "type": "number",
+      "default": 0
+    },
+    "play_count": {
+      "type": "number",
+      "default": 0
+    },
+    "like_count": {
+      "type": "number",
+      "default": 0
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "spotify_url": {
+      "type": "string",
+      "description": "Optional link-out only"
+    },
+    "rights_confirmed": {
+      "type": "boolean",
+      "default": false
+    },
+    "rights_confirmed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "title",
+    "artist_id",
+    "audio_uri",
+    "status"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "name": "FeaturedItem",
+  "description": "Admin-curated homepage item",
+  "type": "object",
+  "properties": {
+    "item_type": {
+      "type": "string",
+      "enum": [
+        "track",
+        "artist",
+        "playlist",
+        "album"
+      ],
+      "default": "track"
+    },
+    "item_id": {
+      "type": "string"
+    },
+    "section": {
+      "type": "string",
+      "description": "featured | hero | \u2026"
+    },
+    "position": {
+      "type": "number",
+      "default": 100
+    },
+    "active": {
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "required": [
+    "item_type",
+    "item_id"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
