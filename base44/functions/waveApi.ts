@@ -130,6 +130,13 @@ async function ensureProfile(db: any, user: any) {
       following_count: 0,
       favourites_public: true,
     });
+    // Two first requests can race (e.g. the app loads `me` and `home` together).
+    // Keep the oldest profile for this user and remove any duplicate.
+    const all = await db.WaveProfile.filter({ user_id: user.id }, 'created_date', 10);
+    if (all.length > 1) {
+      p = all[0];
+      await Promise.all(all.slice(1).map((d: any) => db.WaveProfile.delete(d.id).catch(() => null)));
+    }
   }
   // One-time owner provisioning: the account whose email matches the
   // server-side WAVE_OWNER_EMAIL secret becomes owner — only while no owner
