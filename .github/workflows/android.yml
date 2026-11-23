@@ -6,6 +6,8 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -23,7 +25,7 @@ jobs:
       WAVE_KEY_ALIAS: ${{ secrets.WAVE_KEY_ALIAS }}
       WAVE_KEY_PASSWORD: ${{ secrets.WAVE_KEY_PASSWORD }}
       WAVE_VERSION_CODE: ${{ github.run_number }}
-      WAVE_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('1.0.{0}', github.run_number) }}
+      WAVE_VERSION_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.ref_type == 'tag' && github.ref_name || format('1.0.{0}', github.run_number)) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +55,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/Wave-${WAVE_VERSION_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk dist/Wave.apk
           ls -la dist
 
       - uses: actions/upload-artifact@v4
@@ -60,9 +63,11 @@ jobs:
           name: Wave-${{ env.WAVE_VERSION_NAME }}
           path: dist/*.apk
 
-      - name: Publish GitHub Release (tags only)
-        if: github.ref_type == 'tag'
+      - name: Attach APK to the GitHub Release
+        if: github.event_name == 'release' || github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.apk
-          generate_release_notes: true
+          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          files: |
+            dist/*.apk
+            dist/Wave.apk
