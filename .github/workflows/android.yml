@@ -63,11 +63,18 @@ jobs:
           name: Wave-${{ env.WAVE_VERSION_NAME }}
           path: dist/*.apk
 
-      - name: Attach APK to the GitHub Release
-        if: github.event_name == 'release' || github.ref_type == 'tag'
+      - name: Publish GitHub Release with the APK
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          tag_name: ${{ github.event.release.tag_name || (github.ref_type == 'tag' && github.ref_name || format('v1.0.{0}', github.run_number)) }}
+          target_commitish: ${{ github.sha }}
+          name: Wave for Android ${{ env.WAVE_VERSION_NAME }}
+          make_latest: true
+          body: |
+            **Install:** download **Wave.apk** below on your Android phone, open it, and allow installs from your browser if asked. Requires Android 8.0+.
+
+            Always-latest link: https://github.com/${{ github.repository }}/releases/latest/download/Wave.apk
           files: |
-            dist/*.apk
             dist/Wave.apk
+            dist/Wave-${{ env.WAVE_VERSION_NAME }}.apk
