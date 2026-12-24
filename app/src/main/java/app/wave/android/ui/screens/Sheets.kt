@@ -96,6 +96,16 @@ fun TrackActionsSheet(track: Track, onDismiss: () -> Unit) {
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (track.isExternal) {
+                // Outside source (Audius): queue it here, and credit / link back to the artist's home.
+                SheetAction(Icons.Rounded.PlaylistPlay, "Play next") { app.player.enqueue(track, next = true); onDismiss() }
+                SheetAction(Icons.Rounded.QueueMusic, "Add to queue") { app.player.enqueue(track, next = false); onDismiss() }
+                track.external_artist_url?.let { url -> SheetAction(Icons.Rounded.Person, "${track.artist_name} on Audius") { openExternal(context, url) } }
+                track.external_url?.let { url -> SheetAction(Icons.Rounded.OpenInNew, "Open on Audius") { openExternal(context, url) } }
+                SheetAction(Icons.Rounded.Share, "Share") { share(context, "${track.title} — ${track.artist_name}", track.external_url) }
+                Spacer(Modifier.height(24.dp))
+                return@Column
+            }
             SheetAction(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Remove from Liked Songs" else "Like") {
                 if (!signedIn) { onDismiss(); nav.signIn() } else app.account.toggleLike(track.copy(liked = liked)) { liked = it.liked }
             }

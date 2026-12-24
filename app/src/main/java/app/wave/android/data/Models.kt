@@ -28,8 +28,18 @@ data class Track(
     val weekly_plays: Int? = null,
     /** Local-only: content:// URI for music on this device (never sent to Wave). */
     val local_uri: String? = null,
+    /** "wave" (Wave catalogue) or an outside source such as "audius". */
+    val source: String = "wave",
+    /** Outside sources: the audio URL to play directly (no Wave signed URL needed). */
+    val direct_url: String? = null,
+    /** Outside sources: the track / artist page to credit and link back to. */
+    val external_url: String? = null,
+    val external_artist_url: String? = null,
 ) {
     val isLocal get() = local_uri != null
+    val isExternal get() = source != "wave"
+    /** True only for Wave-catalogue tracks (likes, playlists, reports, stream URLs from the Wave backend). */
+    val isWave get() = !isLocal && !isExternal
 }
 
 @Serializable

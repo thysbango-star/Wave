@@ -80,6 +80,7 @@ import app.wave.android.ui.screens.AdminScreen
 import app.wave.android.ui.screens.AlbumScreen
 import app.wave.android.ui.screens.ApplyMusicianScreen
 import app.wave.android.ui.screens.ArtistScreen
+import app.wave.android.ui.screens.AudiusScreen
 import app.wave.android.ui.screens.EditProfileScreen
 import app.wave.android.ui.screens.FullPlayer
 import app.wave.android.ui.screens.GenreScreen
@@ -239,6 +240,7 @@ fun WaveRoot() {
                     composable("admin") { AdminScreen(bottomPadding) }
                     composable("signin") { SignInWebScreen() }
                     composable("spotify") { SpotifyScreen(bottomPadding) }
+                    composable("audius") { AudiusScreen(bottomPadding) }
                 }
 
                 if (chrome) {

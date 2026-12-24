@@ -66,7 +66,7 @@ import app.wave.android.ui.theme.Wave
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val LIB_TABS = listOf("Playlists", "Liked", "Albums", "Artists", "Recent", "On this device", "Spotify")
+private val LIB_TABS = listOf("Playlists", "Liked", "Albums", "Artists", "Recent", "On this device", "Audius")
 
 @Composable
 fun LibraryScreen(bottomPadding: Dp) {
@@ -88,7 +88,9 @@ fun LibraryScreen(bottomPadding: Dp) {
             }
             Spacer(Modifier.height(12.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(LIB_TABS) { t -> Chip(t, tab == t) { if (t == "Spotify") nav.route("spotify") else tab = t } }
+                items(LIB_TABS + if (app.spotify.isConfigured) listOf("Spotify") else emptyList()) { t ->
+                    Chip(t, tab == t) { when (t) { "Spotify" -> nav.route("spotify"); "Audius" -> nav.route("audius"); else -> tab = t } }
+                }
             }
             Spacer(Modifier.height(12.dp))
         }

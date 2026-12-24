@@ -65,7 +65,7 @@ class PlayerController(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val id = mediaItem?.mediaId ?: return
-            if (!id.startsWith(LOCAL_PREFIX)) scope.launch { api.recordPlay(id) }
+            if (!id.startsWith(LOCAL_PREFIX) && !id.contains(':')) scope.launch { api.recordPlay(id) }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -73,7 +73,7 @@ class PlayerController(
             val item = c.currentMediaItem ?: return
             val id = item.mediaId
             // Signed URLs expire; fetch a fresh one once per item, then give up.
-            if (!id.startsWith(LOCAL_PREFIX) && refreshedOnce.add(id)) {
+            if (!id.startsWith(LOCAL_PREFIX) && !id.contains(':') && refreshedOnce.add(id)) {
                 val idx = c.currentMediaItemIndex
                 val pos = c.currentPosition
                 scope.launch {
@@ -158,9 +158,9 @@ class PlayerController(
         scope.launch {
             try {
                 val c = ensure()
-                val remoteIds = tracks.filter { !it.isLocal }.map { it.id }.distinct()
+                val remoteIds = tracks.filter { it.isWave }.map { it.id }.distinct()
                 val urls = if (remoteIds.isEmpty()) emptyMap() else api.streamUrls(remoteIds).mapValues { it.value.url }
-                val playable = tracks.filter { it.isLocal || urls.containsKey(it.id) }
+                val playable = tracks.filter { !it.isWave || urls.containsKey(it.id) }
                 if (playable.isEmpty()) { flash("These tracks aren't available to play."); return@launch }
                 val startId = tracks.getOrNull(startIndex)?.id
                 val start = playable.indexOfFirst { it.id == startId }.coerceAtLeast(0)
@@ -193,8 +193,8 @@ class PlayerController(
             try {
                 val c = ensure()
                 if (c.mediaItemCount == 0) { play(listOf(track)); return@launch }
-                val url = if (track.isLocal) null else api.streamUrls(listOf(track.id))[track.id]?.url
-                if (!track.isLocal && url == null) { flash("That track isn't available."); return@launch }
+                val url = if (!track.isWave) null else api.streamUrls(listOf(track.id))[track.id]?.url
+                if (track.isWave && url == null) { flash("That track isn't available."); return@launch }
                 val at = if (next) c.currentMediaItemIndex + 1 else c.mediaItemCount
                 queue = queue.toMutableList().apply { add(at.coerceAtMost(size), track) }
                 c.addMediaItem(at, track.toMediaItem(url))
@@ -259,6 +259,10 @@ class PlayerController(
             putBoolean("explicit", explicit)
             putInt("duration", duration_sec)
             putString("lyrics", lyrics)
+            putString("source", source)
+            putString("direct_url", direct_url)
+            putString("external_url", external_url)
+            putString("external_artist_url", external_artist_url)
         }
         val meta = MediaMetadata.Builder()
             .setTitle(title)
@@ -273,7 +277,7 @@ class PlayerController(
         val mediaId = if (isLocal) "$LOCAL_PREFIX$id" else id
         return MediaItem.Builder()
             .setMediaId(mediaId)
-            .setUri(if (isLocal) Uri.parse(local_uri) else Uri.parse(url))
+            .setUri(Uri.parse(local_uri ?: direct_url ?: url))
             .setMediaMetadata(meta)
             .build()
     }
@@ -295,6 +299,10 @@ class PlayerController(
             duration_sec = ex?.getInt("duration") ?: 0,
             lyrics = ex?.getString("lyrics") ?: "",
             local_uri = if (local) localConfiguration?.uri?.toString() else null,
+            source = ex?.getString("source") ?: "wave",
+            direct_url = ex?.getString("direct_url"),
+            external_url = ex?.getString("external_url"),
+            external_artist_url = ex?.getString("external_artist_url"),
         )
     }
 

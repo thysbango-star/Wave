@@ -155,11 +155,13 @@ private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.c
         if (nothingYet) item {
             EmptyState(
                 "Wave is just getting started",
-                "No music has been published yet. As Wave Musicians upload, their releases appear here first.",
+                "No Wave Musicians have published yet. Until then, explore free music from independent artists on Audius below.",
                 action = if (app.account.me.value?.can_publish == true) "Open Musician Studio" else null,
                 onAction = { nav.route("studio") },
             )
         }
+
+        if (show("Songs")) item { AudiusHomeStrip() }
 
         val heroTracks = feed.featured_tracks
         if (show("Songs") && heroTracks.isNotEmpty()) {

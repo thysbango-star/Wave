@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -204,7 +205,8 @@ fun ProfileScreen(bottomPadding: Dp) {
         }
 
         Spacer(Modifier.height(12.dp))
-        MenuRow(Icons.Rounded.Link, "Spotify", if (app.spotify.connected.collectAsState().value) "Connected · search, Liked Songs, playlists" else "Connect your Spotify account") { nav.route("spotify") }
+        MenuRow(Icons.Rounded.Search, "Audius", "Free music from independent artists") { nav.route("audius") }
+        if (app.spotify.isConfigured) MenuRow(Icons.Rounded.Link, "Spotify", if (app.spotify.connected.collectAsState().value) "Connected · search, Liked Songs, playlists" else "Connect your Spotify account") { nav.route("spotify") }
         if (m.is_admin) MenuRow(Icons.Rounded.AdminPanelSettings, "Admin dashboard", "Approvals, moderation, analytics", tint = Wave.Electric) { nav.route("admin") }
         MenuRow(Icons.Rounded.Language, "Wave on the web", "Full admin, Studio and settings in your browser") { if (BuildConfig.WAVE_SITE_URL.isNotBlank()) openInTab(context, BuildConfig.WAVE_SITE_URL) }
         MenuRow(Icons.Rounded.Gavel, "Copyright & reporting", "How Wave handles rights and reports") { if (BuildConfig.WAVE_SITE_URL.isNotBlank()) openInTab(context, BuildConfig.WAVE_SITE_URL + "/Copyright") }

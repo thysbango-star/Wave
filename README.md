@@ -59,6 +59,23 @@ base44/
 To build locally, install Android Studio (or the SDK and Gradle 8.10+), copy
 `wave.properties.example` to `wave.properties`, and run `gradle :app:assembleRelease`.
 
+## Audius (free independent music)
+
+Wave also streams free, full-length tracks from **Audius** (https://audius.co), an open music
+network for independent artists. Its public API needs no key or sign-up. Wave sends only an
+`app_name=WAVE`.
+- **Where:** Home → *Trending on Audius*, Search → *From Audius*, and Profile / Library →
+  **Audius**, which has Trending by genre, Search, Playlists and artist pages.
+- **Playback:** Audius tracks play in Wave's own player with background playback. Only free,
+  publicly streamable tracks are shown, so gated or premium Audius tracks are filtered out.
+- **Credit:** every Audius item shows the artist and an "Audius" credit, with links back to the
+  artist and track on Audius, as Audius asks of apps using its API.
+- **Code:** `app/src/main/java/app/wave/android/data/Audius.kt` and
+  `ui/screens/AudiusScreen.kt`.
+
+Spotify support (`SPOTIFY.md`) is still in the code but stays hidden unless a
+`SPOTIFY_CLIENT_ID` is configured.
+
 ## Security model (summary)
 
 - Roles (`listener`, `musician`, `admin`) and the `is_owner` flag live on `WaveProfile`. They

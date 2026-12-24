@@ -50,7 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.wave.android.WaveApp
+import app.wave.android.data.Audius
+import app.wave.android.data.Audius.toWave
 import app.wave.android.data.SearchResults
+import app.wave.android.data.Track
 import app.wave.android.ui.components.AlbumCarousel
 import app.wave.android.ui.components.ArtistCarousel
 import app.wave.android.ui.components.Chip
@@ -95,6 +98,15 @@ fun SearchScreen(bottomPadding: Dp) {
             .onSuccess { results = it }
             .onFailure { error = it.message }
         loading = false
+    }
+
+    // Free, full-length independent music from Audius alongside Wave's catalogue
+    var audius by remember { mutableStateOf<List<Track>>(emptyList()) }
+    LaunchedEffect(query, tab) {
+        val q = query.trim()
+        if (q.isEmpty() || (tab != "all" && tab != "tracks")) { audius = emptyList(); return@LaunchedEffect }
+        delay(320)
+        audius = runCatching { Audius.searchTracks(q).take(8).map { it.toWave() } }.getOrDefault(emptyList())
     }
 
     fun commit(q: String) {
@@ -211,6 +223,19 @@ fun SearchScreen(bottomPadding: Dp) {
                     }
                 }
             }
+        }
+        if (audius.isNotEmpty()) {
+            item { SectionHeader("From Audius", action = "More", onAction = { nav.route("audius") }) }
+            items(audius.size) { i ->
+                val t = audius[i]
+                TrackRow(
+                    t, onClick = { commit(query); app.player.play(audius, i, "Audius · ${query.trim()}") },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    isCurrent = playerState.current?.id == t.id, isPlaying = playerState.isPlaying,
+                    onMore = { nav.trackActions(t) },
+                )
+            }
+            item { AudiusCredit() }
         }
     }
 }

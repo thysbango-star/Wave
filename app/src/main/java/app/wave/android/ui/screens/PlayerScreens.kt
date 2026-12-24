@@ -84,6 +84,7 @@ import app.wave.android.ui.components.ExplicitTag
 import app.wave.android.ui.components.LocalNav
 import app.wave.android.ui.components.formatMs
 import app.wave.android.ui.components.glass
+import app.wave.android.ui.components.openExternal
 import app.wave.android.ui.components.share
 import app.wave.android.ui.components.siteLink
 import app.wave.android.ui.theme.Wave
@@ -218,11 +219,13 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                         if (t.explicit) { ExplicitTag(); Spacer(Modifier.width(4.dp)) }
                         Text(
                             t.artist_name, color = Wave.White.copy(alpha = 0.8f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                            modifier = Modifier.clickable(enabled = t.artist_id.isNotBlank()) { onCollapse(); nav.artist(t.artist_id) },
+                            modifier = Modifier.clickable(enabled = t.artist_id.isNotBlank() || t.external_artist_url != null) {
+                                if (t.artist_id.isNotBlank()) { onCollapse(); nav.artist(t.artist_id) } else t.external_artist_url?.let { openExternal(context, it) }
+                            },
                         )
                     }
                 }
-                if (!t.isLocal) {
+                if (t.isWave) {
                     IconButton(onClick = {
                         if (!app.account.signedIn) nav.signIn() else app.account.toggleLike(t)
                     }) {
@@ -270,8 +273,8 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.PhoneAndroid, null, tint = Wave.Electric, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (t.isLocal) "On this device" else "Wave · This phone", color = Wave.Electric, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                if (!t.isLocal) IconButton(onClick = { share(context, "${t.title} — ${t.artist_name}", siteLink("Track", t.id)) }) { Icon(Icons.Rounded.Share, "Share", tint = Wave.White) }
+                Text(if (t.isLocal) "On this device" else if (t.source == "audius") "From Audius · This phone" else "Wave · This phone", color = Wave.Electric, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                if (!t.isLocal) IconButton(onClick = { share(context, "${t.title} — ${t.artist_name}", if (t.isExternal) t.external_url else siteLink("Track", t.id)) }) { Icon(Icons.Rounded.Share, "Share", tint = Wave.White) }
                 IconButton(onClick = { showQueue = true }) { Icon(Icons.Rounded.QueueMusic, "Queue", tint = Wave.White) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
