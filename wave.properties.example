@@ -5,3 +5,7 @@ WAVE_SITE_URL=https://your-wave-site.base44.app
 # Optional
 BASE44_API_URL=https://base44.app
 WAVE_FUNCTIONS_URL=
+# Spotify (optional) — Client ID from developer.spotify.com/dashboard
+SPOTIFY_CLIENT_ID=
+# Default: wave-spotify-login://callback (must match the dashboard exactly)
+SPOTIFY_REDIRECT_URI=

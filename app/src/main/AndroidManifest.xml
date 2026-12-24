@@ -49,6 +49,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="wave" />
             </intent-filter>
+            <!-- Spotify PKCE redirect: a scheme used only for Spotify sign-in -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wave-spotify-login" android:host="callback" />
+            </intent-filter>
         </activity>
 
         <service

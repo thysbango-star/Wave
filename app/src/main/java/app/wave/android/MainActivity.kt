@@ -90,6 +90,7 @@ import app.wave.android.ui.screens.PlaylistScreen
 import app.wave.android.ui.screens.ProfileScreen
 import app.wave.android.ui.screens.SearchScreen
 import app.wave.android.ui.screens.SignInWebScreen
+import app.wave.android.ui.screens.SpotifyScreen
 import app.wave.android.ui.screens.StudioScreen
 import app.wave.android.ui.screens.TrackActionsSheet
 import app.wave.android.ui.screens.TrackScreen
@@ -116,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val data: Uri = intent?.data ?: return
+        if (WaveApp.instance.spotify.isCallback(data)) { pendingSpotify.value = data; return }
         if (data.scheme == "wave" && data.host == "auth") {
             val token = data.getQueryParameter("token") ?: data.getQueryParameter("access_token")
             if (!token.isNullOrBlank()) pendingToken.value = token
@@ -125,6 +127,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Token handed back by the website's AppAuth page via wave://auth?token=… */
         val pendingToken = MutableStateFlow<String?>(null)
+        /** Spotify PKCE redirect (wave-spotify-login://callback?code=…&state=…) */
+        val pendingSpotify = MutableStateFlow<Uri?>(null)
     }
 }
 
@@ -168,6 +172,16 @@ fun WaveRoot() {
                 snackbar.showSnackbar("Signed in as ${me.display_name}")
             }
             .onFailure { snackbar.showSnackbar(it.message ?: "Sign-in didn't complete. Please try again.") }
+    }
+
+    // Spotify PKCE callback → exchange the code for tokens
+    val spCallback by MainActivity.pendingSpotify.collectAsState()
+    LaunchedEffect(spCallback) {
+        val uri = spCallback ?: return@LaunchedEffect
+        MainActivity.pendingSpotify.value = null
+        app.spotify.handleCallback(uri)
+            .onSuccess { if (route != "spotify") navController.navigate("spotify"); snackbar.showSnackbar("Spotify connected") }
+            .onFailure { snackbar.showSnackbar(it.message ?: "Spotify connection failed.") }
     }
 
     // Media notification permission (Android 13+), asked the first time something plays.
@@ -224,6 +238,7 @@ fun WaveRoot() {
                     composable("editprofile") { EditProfileScreen() }
                     composable("admin") { AdminScreen(bottomPadding) }
                     composable("signin") { SignInWebScreen() }
+                    composable("spotify") { SpotifyScreen(bottomPadding) }
                 }
 
                 if (chrome) {

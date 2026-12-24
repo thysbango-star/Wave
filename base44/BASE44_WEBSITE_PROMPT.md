@@ -136,3 +136,46 @@ adminCreateApkRelease, adminPublishApk, adminUnpublishApk`.
 - Call `recordPlay` once per track start.
 - Before playing a queue, call `streamUrls` for its ids. Signed URLs last 12 hours, so request
   them again if playback fails with a 403.
+
+## Spotify (link-out only, Authorization Code with PKCE)
+
+Add an optional "Connect Spotify" feature on the Profile and Library pages. Wave only reads
+Spotify data. Items always open in Spotify: link to the item's `external_urls.spotify`, and
+show an "Open in Spotify" label with the Spotify name on every Spotify item. Never play
+Spotify audio in Wave's player, and never call it Wave playback. There is no client secret
+anywhere.
+
+- Config: `SPOTIFY_CLIENT_ID` (public). Redirect URI: `https://<this site>/SpotifyCallback`,
+  registered in the Spotify dashboard exactly as written.
+- **Connect:**
+  1. Generate a random `code_verifier` of 64 random bytes, base64url-encoded with no padding.
+  2. Make `code_challenge` = base64url(SHA-256(verifier)) using `crypto.subtle`, plus a random
+     `state`.
+  3. Store the verifier and state in `sessionStorage`.
+  4. Redirect to `https://accounts.spotify.com/authorize` with `client_id`,
+     `response_type=code`, `redirect_uri`, `state`,
+     `scope=user-read-private user-library-read playlist-read-private playlist-read-collaborative`,
+     `code_challenge_method=S256` and `code_challenge`.
+- **SpotifyCallback page:**
+  1. Check that `state` matches the stored value.
+  2. POST form-encoded to `https://accounts.spotify.com/api/token` with
+     `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
+  3. Store `access_token`, `refresh_token` and the expiry time in localStorage (they belong
+     to this browser only).
+  4. Remove the verifier and go back to the page the user came from.
+- **Refresh:** before each call, if the token expires within 60 seconds, POST
+  `grant_type=refresh_token`, `refresh_token` and `client_id`. Keep any new
+  `refresh_token` Spotify returns. On a 401, refresh once and retry.
+- **Calls:** send `Authorization: Bearer <token>` to these endpoints:
+  - `GET https://api.spotify.com/v1/me`
+  - `GET /v1/search?q=…&type=track,album,playlist&limit=10` (10 is the maximum)
+  - `GET /v1/me/tracks?limit=50`
+  - `GET /v1/me/playlists?limit=50`
+  - `GET /v1/playlists/{id}/items`. This only returns songs for playlists the user owns;
+    otherwise, show "Open in Spotify".
+- **UI:** a Spotify tab with Search, Liked Songs and Playlists, a "Disconnect" button that
+  clears the stored tokens, and clear errors. A 403 should say "This Spotify account isn't on
+  Wave's Spotify allow-list yet". A 429 should say "Spotify is busy, try again shortly".
+- **SpotifyAppCallback page** (used only if the Android app is set to an HTTPS redirect):
+  immediately redirect to `wave-spotify-login://callback` + `window.location.search`. Show
+  "Returning to the Wave app…" with an "Open Wave" button that links to the same URL.

@@ -20,6 +20,8 @@ jobs:
       WAVE_SITE_URL: ${{ secrets.WAVE_SITE_URL }}
       BASE44_API_URL: ${{ secrets.BASE44_API_URL }}
       WAVE_FUNCTIONS_URL: ${{ secrets.WAVE_FUNCTIONS_URL }}
+      SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+      SPOTIFY_REDIRECT_URI: ${{ secrets.SPOTIFY_REDIRECT_URI }}
       WAVE_KEYSTORE_BASE64: ${{ secrets.WAVE_KEYSTORE_BASE64 }}
       WAVE_KEYSTORE_PASSWORD: ${{ secrets.WAVE_KEYSTORE_PASSWORD }}
       WAVE_KEY_ALIAS: ${{ secrets.WAVE_KEY_ALIAS }}

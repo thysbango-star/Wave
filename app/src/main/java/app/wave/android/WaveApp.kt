@@ -4,6 +4,7 @@ import android.app.Application
 import app.wave.android.data.ApiException
 import app.wave.android.data.Me
 import app.wave.android.data.Session
+import app.wave.android.data.Spotify
 import app.wave.android.data.Track
 import app.wave.android.data.WaveApi
 import app.wave.android.player.PlayerController
@@ -25,6 +26,7 @@ class WaveApp : Application(), ImageLoaderFactory {
     lateinit var api: WaveApi; private set
     lateinit var player: PlayerController; private set
     lateinit var account: Account; private set
+    lateinit var spotify: Spotify; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -33,6 +35,7 @@ class WaveApp : Application(), ImageLoaderFactory {
         api = WaveApi(session)
         player = PlayerController(this, api, appScope)
         account = Account(api, session, appScope)
+        spotify = Spotify(this)
         account.refresh()
     }
 

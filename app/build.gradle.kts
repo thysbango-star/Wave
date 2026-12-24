@@ -33,6 +33,9 @@ android {
         buildConfigField("String", "BASE44_API_URL", quoted(cfg("BASE44_API_URL", "https://base44.app").trimEnd('/')))
         buildConfigField("String", "WAVE_SITE_URL", quoted(cfg("WAVE_SITE_URL").trimEnd('/')))
         buildConfigField("String", "WAVE_FUNCTIONS_URL", quoted(cfg("WAVE_FUNCTIONS_URL").trimEnd('/')))
+        // Spotify (Authorization Code + PKCE — no client secret in the app)
+        buildConfigField("String", "SPOTIFY_CLIENT_ID", quoted(cfg("SPOTIFY_CLIENT_ID")))
+        buildConfigField("String", "SPOTIFY_REDIRECT_URI", quoted(cfg("SPOTIFY_REDIRECT_URI", "wave-spotify-login://callback")))
     }
 
     signingConfigs {
