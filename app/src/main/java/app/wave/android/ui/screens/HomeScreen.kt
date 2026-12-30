@@ -1,6 +1,10 @@
 package app.wave.android.ui.screens
 
 import androidx.compose.foundation.background
+import app.wave.android.ui.components.glass
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +56,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.wave.android.WaveApp
 import app.wave.android.data.HomeFeed
+import app.wave.android.data.Audius
 import app.wave.android.data.Track
+import app.wave.android.ui.components.Load
 import app.wave.android.ui.components.AlbumCarousel
 import app.wave.android.ui.components.ArtistCarousel
 import app.wave.android.ui.components.Artwork
@@ -82,17 +88,19 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     var refreshing by remember { mutableStateOf(false) }
 
     PullToRefreshBox(
-        isRefreshing = refreshing && feed.value != null,
+        isRefreshing = refreshing,
         onRefresh = { refreshing = true; feed.reload() },
         modifier = Modifier.fillMaxSize(),
     ) {
         androidx.compose.runtime.LaunchedEffect(feed.state) { refreshing = false }
-        LoadContent(feed) { data -> HomeContent(data, me?.display_name, bottomPadding) }
+        // Home always renders: Audius + listening history work even when Wave's own catalogue can't load.
+        val failed = (feed.state as? Load.Failed)?.message
+        HomeContent(feed.value ?: HomeFeed(), me?.display_name, bottomPadding, loaded = feed.value != null, catalogueError = failed)
     }
 }
 
 @Composable
-private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.compose.ui.unit.Dp) {
+private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.compose.ui.unit.Dp, loaded: Boolean, catalogueError: String?) {
     val app = WaveApp.instance
     val nav = LocalNav.current
     val playerState by app.player.state.collectAsState()
@@ -101,7 +109,10 @@ private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.c
     val play: (List<Track>, Int, String) -> Unit = { list, i, from -> app.player.play(list, i, from) }
     val show = { k: String -> filter == "All" || filter == k }
 
-    val nothingYet = feed.recent.isEmpty() && feed.new_releases.isEmpty() && feed.playlists.isEmpty() && feed.featured_artists.isEmpty()
+    val nothingYet = (loaded || catalogueError != null) && feed.recent.isEmpty() && feed.new_releases.isEmpty() && feed.playlists.isEmpty() && feed.featured_artists.isEmpty()
+    var mode by rememberSaveable { mutableStateOf("Discover") }
+    val historyVersion by app.session.historyVersion.collectAsState()
+    val history = remember(historyVersion) { app.session.history() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
         item {
@@ -137,7 +148,33 @@ private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.c
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(FILTERS) { f -> Chip(f, filter == f) { filter = f } }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
+        }
+
+        item { QuickGrid(history) }
+        item {
+            Segmented(listOf("Discover", "Recent"), mode) { mode = it }
+        }
+
+        if (mode == "Recent") {
+            if (history.isEmpty() && feed.recently_played.isEmpty()) item {
+                EmptyState("Nothing played yet", "Songs you play — from Wave or Audius — show up here so you can jump back in.")
+            } else {
+                item { SectionHeader("Jump back in") }
+                item { TrackCarousel(history.take(12), "Jump back in") { l, i -> play(l, i, "Jump back in") } }
+                item { SectionHeader("Recently played") }
+                val recent = (history + feed.recently_played.filter { r -> history.none { it.id == r.id } }).take(30)
+                items(recent.size) { i ->
+                    val t = recent[i]
+                    TrackRow(
+                        t, onClick = { play(recent, i, "Recently played") }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        subtitle = t.artist_name + if (t.source == "audius") " · Audius" else "",
+                        isCurrent = playerState.current?.id == t.id, isPlaying = playerState.isPlaying, onMore = { nav.trackActions(t) },
+                    )
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+            return@LazyColumn
         }
 
         if (feed.announcement.isNotBlank()) item {
@@ -153,12 +190,15 @@ private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.c
         }
 
         if (nothingYet) item {
-            EmptyState(
-                "Wave is just getting started",
-                "No Wave Musicians have published yet. Until then, explore free music from independent artists on Audius below.",
-                action = if (app.account.me.value?.can_publish == true) "Open Musician Studio" else null,
-                onAction = { nav.route("studio") },
-            )
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
+                Text(if (catalogueError != null) "Wave's catalogue is coming soon" else "Wave is just getting started", color = Wave.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    if (catalogueError != null) "Wave Musician uploads will appear here once Wave's website is live. Until then, enjoy free music from independent artists on Audius."
+                    else "No Wave Musicians have published yet. Until then, explore free music from independent artists on Audius.",
+                    color = Wave.Muted, style = MaterialTheme.typography.bodySmall,
+                )
+                if (app.account.me.value?.can_publish == true) TextButton(onClick = { nav.route("studio") }) { Text("Open Musician Studio", color = Wave.Electric) }
+            }
         }
 
         if (show("Songs")) item { AudiusHomeStrip() }
@@ -269,4 +309,64 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
     in 5..11 -> "Good morning,"
     in 12..17 -> "Good afternoon,"
     else -> "Good evening,"
+}
+
+// ── quick-access grid & segmented toggle ──────────────────────────────────
+private data class Quick(val title: String, val art: String?, val seed: String, val liked: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+private fun QuickGrid(history: List<Track>) {
+    val app = WaveApp.instance
+    val nav = LocalNav.current
+    val me by app.account.me.collectAsState()
+    val lib = rememberLoad("quick-lib", me?.id) { if (me != null) runCatching { app.api.library() }.getOrNull() else null }
+    val audius = rememberLoad("quick-audius") { runCatching { Audius.trendingPlaylists().take(8) }.getOrDefault(emptyList()) }
+    val tiles = buildList {
+        if (me != null) add(Quick("Liked Songs", null, "liked", liked = true) { nav.route("library") })
+        lib.value?.playlists?.take(3)?.forEach { p -> add(Quick(p.name, p.artwork_url, p.id) { nav.playlist(p.id) }) }
+        history.distinctBy { it.artist_name }.take(4).forEach { t -> add(Quick(t.title, t.artwork_url, t.id) { app.player.play(listOf(t) + history.filter { it.id != t.id }.take(20), 0, "Jump back in") }) }
+        audius.value?.forEach { p -> add(Quick(p.playlist_name, p.artwork?.medium, p.id) { nav.route("audius") }) }
+    }.take(8)
+    if (tiles.isEmpty()) return
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { q -> QuickTile(q, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(q: Quick, modifier: Modifier) {
+    Row(modifier.height(58.dp).glass(RoundedCornerShape(14.dp)).clickable(onClick = q.onClick), verticalAlignment = Alignment.CenterVertically) {
+        if (q.liked) {
+            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Wave.Forest500, Wave.Electric))), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Favorite, null, tint = Wave.White, modifier = Modifier.size(24.dp))
+            }
+        } else {
+            Artwork(q.art, q.seed, Modifier.size(58.dp), RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
+        }
+        Text(q.title, color = Wave.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp))
+    }
+}
+
+@Composable
+fun Segmented(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp))
+            .background(Color.Black.copy(alpha = .35f)).border(1.dp, Wave.GlassBorder, RoundedCornerShape(27.dp)).padding(5.dp),
+    ) {
+        options.forEach { o ->
+            val on = o == selected
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp))
+                    .background(if (on) Brush.horizontalGradient(listOf(Wave.ElectricDeep, Wave.Electric)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                    .clickable { onSelect(o) },
+                contentAlignment = Alignment.Center,
+            ) { Text(o, color = if (on) Wave.Ink else Wave.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+        }
+    }
 }

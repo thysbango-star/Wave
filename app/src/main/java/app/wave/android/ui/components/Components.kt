@@ -54,6 +54,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -138,6 +139,14 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), strong: Boolean = f
     this.clip(shape)
         .background(if (strong) Wave.GlassStrong else Wave.Glass)
         .border(1.dp, Wave.GlassBorder, shape)
+
+/** Floating frosted-glass surface (nav bar, mini-player): tinted translucent fill, top sheen, hairline edge. */
+fun Modifier.frosted(shape: Shape): Modifier =
+    this.shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(Color(0xE61C3227), Color(0xF00D1A13))))
+        .background(Brush.verticalGradient(0f to Color.White.copy(alpha = .07f), .5f to Color.Transparent))
+        .border(1.dp, Color.White.copy(alpha = .13f), shape)
 
 /** Deterministic gradient for items without artwork — never a grey box. */
 fun seedGradient(seed: String): Brush {

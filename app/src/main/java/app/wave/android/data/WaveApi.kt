@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -63,6 +64,22 @@ class Session(context: Context) {
     }
 
     fun clearRecentSearches() = prefs.edit().remove("recent_searches").apply()
+
+    // ── listening history (on this phone; covers Wave and Audius tracks) ──
+    private val hjson = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+    private val _historyVersion = MutableStateFlow(0)
+    val historyVersion: StateFlow<Int> = _historyVersion
+
+    fun history(): List<Track> = runCatching {
+        hjson.decodeFromString(ListSerializer(Track.serializer()), prefs.getString("history", "[]") ?: "[]")
+    }.getOrDefault(emptyList())
+
+    fun pushHistory(t: Track) {
+        if (t.isLocal || t.title.isBlank()) return
+        val list = (listOf(t.copy(lyrics = "", description = "")) + history().filter { it.id != t.id }).take(40)
+        prefs.edit().putString("history", hjson.encodeToString(ListSerializer(Track.serializer()), list)).apply()
+        _historyVersion.value++
+    }
 
     private companion object { const val KEY = "access_token" }
 }

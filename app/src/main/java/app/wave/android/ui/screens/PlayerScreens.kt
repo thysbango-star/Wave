@@ -83,6 +83,7 @@ import app.wave.android.ui.components.EqualizerBars
 import app.wave.android.ui.components.ExplicitTag
 import app.wave.android.ui.components.LocalNav
 import app.wave.android.ui.components.formatMs
+import app.wave.android.ui.components.frosted
 import app.wave.android.ui.components.glass
 import app.wave.android.ui.components.openExternal
 import app.wave.android.ui.components.share
@@ -96,30 +97,36 @@ import coil.request.SuccessResult
 @Composable
 fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Modifier) {
     val t = state.current ?: return
-    val player = WaveApp.instance.player
-    val shape = RoundedCornerShape(22.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(Wave.Forest700.copy(alpha = 0.92f), Wave.Forest800.copy(alpha = 0.92f))))
-            .border(1.dp, Wave.GlassBorder, shape)
-            .clickable(onClick = onExpand),
-    ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val app = WaveApp.instance
+    val player = app.player
+    val nav = LocalNav.current
+    val shape = RoundedCornerShape(26.dp)
+    Box(modifier.fillMaxWidth().frosted(shape).clickable(onClick = onExpand)) {
+        Row(Modifier.padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(t.artwork_url, t.id, Modifier.size(48.dp), RoundedCornerShape(14.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(t.title, color = Wave.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t.artist_name, color = Wave.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.title, color = Wave.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.artist_name + if (t.source == "audius") " · Audius" else "", color = Wave.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (state.isPlaying) EqualizerBars(true, Modifier.size(16.dp).padding(end = 2.dp))
-            IconButton(onClick = player::toggle) {
-                Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", tint = Wave.White, modifier = Modifier.size(30.dp))
+            if (t.isWave) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .10f))
+                        .clickable { if (!app.account.signedIn) nav.signIn() else app.account.toggleLike(t) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (t.liked) Icon(Icons.Rounded.CheckCircle, "Liked", tint = Wave.Electric, modifier = Modifier.size(24.dp))
+                    else Icon(Icons.Rounded.AddCircleOutline, "Like", tint = Wave.White, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(8.dp))
             }
-            IconButton(onClick = player::next) { Icon(Icons.Rounded.SkipNext, "Next", tint = Wave.White) }
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f)).clickable(onClick = player::toggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", tint = Wave.White, modifier = Modifier.size(24.dp))
+            }
         }
-        // progress line
-        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.15f))) {
+        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.12f))) {
             Box(Modifier.fillMaxWidth(state.progress).fillMaxHeight().background(Wave.Electric))
         }
     }
@@ -159,6 +166,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
     val art = rememberArtworkColor(t.artwork_url)
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var dragTotal by remember { mutableFloatStateOf(0f) }
@@ -274,7 +282,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 Icon(Icons.Rounded.PhoneAndroid, null, tint = Wave.Electric, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (t.isLocal) "On this device" else if (t.source == "audius") "From Audius · This phone" else "Wave · This phone", color = Wave.Electric, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                if (!t.isLocal) IconButton(onClick = { share(context, "${t.title} — ${t.artist_name}", if (t.isExternal) t.external_url else siteLink("Track", t.id)) }) { Icon(Icons.Rounded.Share, "Share", tint = Wave.White) }
+                if (!t.isLocal) IconButton(onClick = { showShare = true }) { Icon(Icons.Rounded.Share, "Share", tint = Wave.White) }
                 IconButton(onClick = { showQueue = true }) { Icon(Icons.Rounded.QueueMusic, "Queue", tint = Wave.White) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +302,8 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 ) {
                     Text("Lyrics", color = Wave.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
-                    Text(t.lyrics, color = Wave.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(parseLyrics(t.lyrics).take(6).joinToString("\n") { it.text }, color = Wave.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text("Tap for full-screen lyrics", color = Wave.White.copy(alpha = .5f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp))
                 }
             }
             Spacer(Modifier.height(32.dp))
@@ -309,17 +318,8 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
     }
 
     if (showQueue) QueueSheet(state) { showQueue = false }
-    if (showLyrics) {
-        ModalBottomSheet(onDismissRequest = { showLyrics = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = lerp(art, Wave.Forest950, 0.4f)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)) {
-                Text(t.title, color = Wave.White, style = MaterialTheme.typography.titleLarge)
-                Text(t.artist_name, color = Wave.Muted, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(20.dp))
-                Text(t.lyrics, color = Wave.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(40.dp))
-            }
-        }
-    }
+    if (showLyrics) LyricsScreen(state, t, art, onClose = { showLyrics = false }, onShare = { showShare = true })
+    if (showShare) ShareCardSheet(t, art) { showShare = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

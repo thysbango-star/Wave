@@ -19,6 +19,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import app.wave.android.ui.components.frosted
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -215,7 +219,7 @@ fun WaveRoot() {
 
     val chrome = route !in NO_CHROME
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomPadding = (if (playerState.current != null) 152.dp else 84.dp) + navInset
+    val bottomPadding = (if (playerState.current != null) 170.dp else 100.dp) + navInset
 
     val appScale by animateFloatAsState(if (revealed) 1f else 1.08f, tween(700), label = "appScale")
     val appAlpha by animateFloatAsState(if (revealed) 1f else 0f, tween(500), label = "appAlpha")
@@ -241,11 +245,15 @@ fun WaveRoot() {
                     composable("signin") { SignInWebScreen() }
                     composable("spotify") { SpotifyScreen(bottomPadding) }
                     composable("audius") { AudiusScreen(bottomPadding) }
+                    composable("audius/{genre}") { AudiusScreen(bottomPadding, it.arguments?.getString("genre")) }
                 }
 
                 if (chrome) {
+                    // soft scrim so content fades out behind the floating glass bar
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomPadding * 0.85f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Wave.Black.copy(alpha = .78f)))))
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                             MiniPlayer(playerState, onExpand = { expanded = true })
                         }
                         BottomBar(route, navController)
@@ -291,27 +299,32 @@ private fun NavHostController.switchTab(route: String) {
 
 @Composable
 private fun BottomBar(route: String?, navController: NavHostController) {
+    val shape = RoundedCornerShape(32.dp)
     Row(
         Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Wave.Forest950.copy(alpha = 0.96f), Wave.Black)))
             .navigationBarsPadding()
-            .padding(top = 10.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
+            .fillMaxWidth()
+            .height(68.dp)
+            .frosted(shape)
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TABS.forEach { tab ->
             val selected = route == tab.route
             Column(
                 Modifier
-                    .clip(CircleShape)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { navController.switchTab(tab.route) }
-                    .padding(horizontal = 18.dp, vertical = 4.dp),
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(if (selected) Color.White.copy(alpha = .12f) else Color.Transparent)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { navController.switchTab(tab.route) },
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Icon(tab.icon, tab.label, tint = if (selected) Wave.White else Wave.Faint, modifier = Modifier.size(26.dp))
-                Text(tab.label, color = if (selected) Wave.White else Wave.Faint, style = MaterialTheme.typography.labelSmall)
-                Spacer(Modifier.height(3.dp))
-                Box(Modifier.size(width = 14.dp, height = 3.dp).clip(CircleShape).background(if (selected) Wave.Electric else Color.Transparent))
+                Icon(tab.icon, tab.label, tint = if (selected) Wave.White else Wave.Muted, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(tab.label, color = if (selected) Wave.White else Wave.Muted, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }

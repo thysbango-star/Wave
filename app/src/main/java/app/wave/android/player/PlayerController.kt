@@ -65,6 +65,8 @@ class PlayerController(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val id = mediaItem?.mediaId ?: return
+            val idx = controller?.currentMediaItemIndex ?: -1
+            queue.getOrNull(idx)?.let { app.wave.android.WaveApp.instance.session.pushHistory(it) }
             if (!id.startsWith(LOCAL_PREFIX) && !id.contains(':')) scope.launch { api.recordPlay(id) }
         }
 

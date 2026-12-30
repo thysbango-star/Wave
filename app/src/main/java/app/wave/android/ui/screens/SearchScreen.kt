@@ -1,6 +1,15 @@
 package app.wave.android.ui.screens
 
 import androidx.compose.foundation.clickable
+import app.wave.android.ui.components.Artwork
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -86,6 +95,22 @@ fun SearchScreen(bottomPadding: Dp) {
     var recent by remember { mutableStateOf(app.session.recentSearches()) }
     val genres = rememberLoad("genres") { app.api.home().genres }
     val focusRequester = remember { FocusRequester() }
+    // Browse tiles: one real cover per genre from Audius' trending songs
+    val browseArt = rememberLoad("browse-art") {
+        val all = runCatching { Audius.trending() }.getOrDefault(emptyList())
+        val map = all.groupBy { (it.genre ?: "").lowercase() }.mapValues { (_, v) -> v.first().artwork?.medium }.toMutableMap()
+        // fill genres missing from the overall chart, one light request each (well inside Audius' rate limit)
+        for (g in Audius.GENRES) if (map[g.lowercase()] == null) {
+            runCatching { Audius.trending(g).firstOrNull()?.artwork?.medium }.getOrNull()?.let { map[g.lowercase()] = it }
+        }
+        map.toMap()
+    }.value.orEmpty()
+    val historyVersion by app.session.historyVersion.collectAsState()
+    val favGenres = remember(historyVersion) {
+        app.session.history().mapNotNull { it.genre?.takeIf { g -> g.isNotBlank() } }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }.take(6).map { it.key }
+    }
+    val openGenre: (String) -> Unit = { g -> if (Audius.GENRES.any { it.equals(g, true) }) nav.route("audius/" + android.net.Uri.encode(g)) else nav.genre(g) }
 
     LaunchedEffect(query, tab) {
         val q = query.trim()
@@ -158,12 +183,28 @@ fun SearchScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            val g = genres.value.orEmpty()
-            item { SectionHeader("Browse genres") }
-            if (g.isEmpty()) item { Text("Genres appear here as musicians publish.", color = Wave.Muted, modifier = Modifier.padding(horizontal = 20.dp)) }
-            else item {
-                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    g.forEach { GenreTile(it) { nav.genre(it) } }
+            // favourite genres from what you've been playing
+            val fav = favGenres
+            if (fav.isNotEmpty()) {
+                item { SectionHeader("Your favourite genres") }
+                item {
+                    FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fav.forEach { g -> Chip(g, false) { openGenre(g) } }
+                    }
+                }
+            }
+            item { SectionHeader("Browse all") }
+            val tiles = genres.value.orEmpty().map { it to true } + Audius.GENRES.map { it to false }
+            items(tiles.chunked(2).size) { r ->
+                val row = tiles.chunked(2)[r]
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (g, wave) ->
+                        val idx = tiles.indexOfFirst { it.first == g }
+                        BrowseTile(g, browseArt[g.lowercase()], BROWSE_COLORS[idx % BROWSE_COLORS.size], if (wave) "On Wave" else null, Modifier.weight(1f)) {
+                            if (wave) nav.genre(g) else nav.route("audius/" + android.net.Uri.encode(g))
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
             return@LazyColumn
@@ -237,5 +278,27 @@ fun SearchScreen(bottomPadding: Dp) {
             }
             item { AudiusCredit() }
         }
+    }
+}
+
+private val BROWSE_COLORS = listOf(
+    Color(0xFF1E7A4F), Color(0xFF8A2D5C), Color(0xFF0E6E74), Color(0xFFB4532A), Color(0xFF3B4FA8), Color(0xFF6B3FA0),
+    Color(0xFF9A7A16), Color(0xFF2F6B3B), Color(0xFFA23B3B), Color(0xFF136F63), Color(0xFF7A4A8C), Color(0xFF4C6A1F),
+)
+
+/** Colourful browse card: title top-left, a real cover tilted into the bottom-right corner. */
+@Composable
+private fun BrowseTile(title: String, art: String?, color: Color, tag: String?, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(108.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(color, color.copy(alpha = .78f)))).clickable(onClick = onClick)) {
+        Column(Modifier.padding(14.dp).fillMaxWidth(.62f)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (tag != null) Text(tag, color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelSmall)
+        }
+        Artwork(
+            art, title,
+            Modifier.align(Alignment.BottomEnd).offset(x = 14.dp, y = 10.dp).size(78.dp)
+                .graphicsLayer { rotationZ = 22f }.shadow(10.dp, RoundedCornerShape(10.dp)),
+            RoundedCornerShape(10.dp),
+        )
     }
 }

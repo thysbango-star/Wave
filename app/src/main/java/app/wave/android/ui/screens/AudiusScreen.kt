@@ -128,7 +128,7 @@ private sealed interface AuView {
 }
 
 @Composable
-fun AudiusScreen(bottomPadding: Dp) {
+fun AudiusScreen(bottomPadding: Dp, initialGenre: String? = null) {
     val nav = LocalNav.current
     var view by remember { mutableStateOf<AuView>(AuView.Main) }
     var tab by rememberSaveable { mutableStateOf("Trending") }
@@ -151,7 +151,7 @@ fun AudiusScreen(bottomPadding: Dp) {
                 }
                 Spacer(Modifier.height(8.dp))
                 when (tab) {
-                    "Trending" -> AudiusTrending(bottomPadding)
+                    "Trending" -> AudiusTrending(bottomPadding, initialGenre)
                     "Search" -> AudiusSearch(bottomPadding, { view = AuView.Artist(it) }, { view = AuView.Playlist(it) })
                     else -> AudiusTrendingPlaylists(bottomPadding) { view = AuView.Playlist(it) }
                 }
@@ -161,8 +161,8 @@ fun AudiusScreen(bottomPadding: Dp) {
 }
 
 @Composable
-private fun AudiusTrending(bottomPadding: Dp) {
-    var genre by rememberSaveable { mutableStateOf<String?>(null) }
+private fun AudiusTrending(bottomPadding: Dp, initialGenre: String? = null) {
+    var genre by rememberSaveable { mutableStateOf(initialGenre) }
     val page = rememberLoad("au-trending", genre) { Audius.trending(genre).map { it.toWave() } }
     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Chip("All genres", genre == null) { genre = null } }
