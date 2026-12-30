@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -57,6 +58,7 @@ import app.wave.android.WaveApp
 import app.wave.android.data.SpotifyPlayer
 import app.wave.android.ui.components.Artwork
 import app.wave.android.ui.components.ExplicitTag
+import app.wave.android.ui.components.formatMs
 import app.wave.android.ui.components.frosted
 import app.wave.android.ui.theme.Wave
 
