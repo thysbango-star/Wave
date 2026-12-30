@@ -26,7 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
@@ -62,6 +65,7 @@ import app.wave.android.data.SpTrack
 import app.wave.android.ui.components.Artwork
 import app.wave.android.ui.components.Chip
 import app.wave.android.ui.components.EmptyState
+import app.wave.android.ui.components.EqualizerBars
 import app.wave.android.ui.components.ExplicitTag
 import app.wave.android.ui.components.LoadContent
 import app.wave.android.ui.components.LocalNav
@@ -97,34 +101,52 @@ fun SpotifyBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SpotifyRow(title: String, subtitle: String, art: String?, seed: String, explicit: Boolean = false, onClick: () -> Unit) {
+private fun SpotifyRow(title: String, subtitle: String, art: String?, seed: String, explicit: Boolean = false, playing: Boolean = false, trailing: ImageVector = Icons.Rounded.PlayArrow, onClick: () -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(art, seed, Modifier.size(56.dp), RoundedCornerShape(12.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(title, color = Wave.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = if (playing) Wave.Electric else Wave.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (explicit) { ExplicitTag(); Spacer(Modifier.width(4.dp)) }
                 Text(subtitle, color = Wave.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(Icons.Rounded.OpenInNew, "Open in Spotify", tint = SPOTIFY_GREEN, modifier = Modifier.size(20.dp))
+        if (playing) EqualizerBars(true, Modifier.size(20.dp))
+        else Icon(trailing, "Play", tint = Wave.Electric, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** A Spotify song row. Tapping plays it in Wave (through the Spotify app), continuing with the rest of [list]. */
+@Composable
+fun SpotifyTrackItem(t: SpTrack, list: List<SpTrack> = listOf(t), index: Int = 0, contextUri: String? = null) {
+    val player = WaveApp.instance.spotifyPlayer
+    val now by player.state.collectAsState()
+    SpotifyRow(
+        t.name, t.artists.joinToString(", ") { it.name } + (t.album?.name?.let { " · $it" } ?: ""),
+        t.album?.images.bestArt(), t.id ?: t.name, t.explicit,
+        playing = now.playing && now.track?.uri != null && now.track?.uri == t.uri,
+    ) { player.play(list, index, contextUri) }
+}
+
+/** Shown when the saved connection predates playback permissions. */
+@Composable
+fun SpotifyReconnectCard(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val sp = WaveApp.instance.spotify
+    Column(modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(18.dp)) {
+        Text("Play Spotify inside Wave", color = Wave.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text("Reconnect once so Wave can play, pause and skip your Spotify music.", color = Wave.Muted, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(12.dp))
+        PillButton("Reconnect Spotify", { openInTab(context, sp.beginLogin().toString()) }, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-fun SpotifyTrackItem(t: SpTrack) {
-    val context = LocalContext.current
-    SpotifyRow(
-        t.name, t.artists.joinToString(", ") { it.name } + (t.album?.name?.let { " · $it" } ?: ""),
-        t.album?.images.bestArt(), t.id ?: t.name, t.explicit,
-    ) { openInSpotify(context, t.uri, t.external_urls.spotify) }
-}
-
-@Composable
-fun SpotifyScreen(bottomPadding: Dp) {
+fun SpotifyScreen(bottomPadding: Dp, initialTab: String? = null) {
     val app = WaveApp.instance
     val sp = app.spotify
     val nav = LocalNav.current
@@ -139,7 +161,7 @@ fun SpotifyScreen(bottomPadding: Dp) {
                 "Add SPOTIFY_CLIENT_ID (and optionally SPOTIFY_REDIRECT_URI) as GitHub secrets, then rebuild. See SPOTIFY.md in the repo.",
             )
             !connected -> ConnectCard { openInTab(context, sp.beginLogin().toString()) }
-            else -> ConnectedSpotify(bottomPadding)
+            else -> ConnectedSpotify(bottomPadding, initialTab)
         }
     }
 }
@@ -156,11 +178,11 @@ private fun ConnectCard(onConnect: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            "Search Spotify and see your Liked Songs and playlists inside Wave. Anything you pick opens and plays in the Spotify app — Wave never plays or stores Spotify audio.",
+            "Play your Spotify Liked Songs, playlists and any song on Spotify right here in Wave. Spotify Premium plays the audio through the Spotify app on this phone; Wave is the player you see and control.",
             color = Wave.Muted, style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(8.dp))
-        Text("Wave asks to read your profile, Liked Songs and playlists. You can disconnect at any time.", color = Wave.Faint, style = MaterialTheme.typography.bodySmall)
+        Text("Wave asks to read your profile, Liked Songs, playlists and recently played songs, and to control playback. You can disconnect at any time.", color = Wave.Faint, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(20.dp))
         PillButton("Connect Spotify", onConnect, Modifier.fillMaxWidth())
     }
@@ -169,9 +191,9 @@ private fun ConnectCard(onConnect: () -> Unit) {
 private val SP_TABS = listOf("Search", "Liked Songs", "Playlists")
 
 @Composable
-private fun ConnectedSpotify(bottomPadding: Dp) {
+private fun ConnectedSpotify(bottomPadding: Dp, initialTab: String? = null) {
     val sp = WaveApp.instance.spotify
-    var tab by rememberSaveable { mutableStateOf("Search") }
+    var tab by rememberSaveable { mutableStateOf(when (initialTab) { "liked" -> "Liked Songs"; "playlists" -> "Playlists"; else -> "Search" }) }
     var openPlaylist by remember { mutableStateOf<SpPlaylist?>(null) }
     val me = rememberLoad("sp-me") { sp.me() }
 
@@ -185,6 +207,7 @@ private fun ConnectedSpotify(bottomPadding: Dp) {
         TextButton(onClick = { sp.disconnect() }) { Text("Disconnect", color = Wave.Muted) }
     }
     Spacer(Modifier.height(10.dp))
+    if (!sp.canControl) { SpotifyReconnectCard(Modifier.padding(horizontal = 16.dp)); Spacer(Modifier.height(10.dp)) }
 
     val pl = openPlaylist
     if (pl != null) {
@@ -237,7 +260,7 @@ private fun SpotifySearch(bottomPadding: Dp, onPlaylist: (SpPlaylist) -> Unit) {
     val r = res
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
         when {
-            q.isBlank() -> item { EmptyState("Search all of Spotify", "Find any song, album or playlist. Results open in the Spotify app.") }
+            q.isBlank() -> item { EmptyState("Search all of Spotify", "Find any song, album or playlist and play it in Wave.") }
             loading && r == null -> item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { WaveLoader() } }
             error != null && r == null -> item { EmptyState("Spotify search failed", error ?: "") }
             r != null -> {
@@ -245,18 +268,18 @@ private fun SpotifySearch(bottomPadding: Dp, onPlaylist: (SpPlaylist) -> Unit) {
                 val albums = r.albums?.items.orEmpty().filterNotNull()
                 val playlists = r.playlists?.items.orEmpty().filterNotNull()
                 if (tracks.isEmpty() && albums.isEmpty() && playlists.isEmpty()) item { EmptyState("No Spotify results", "Try a different search.") }
-                if (tracks.isNotEmpty()) { item { SectionHeader("Songs") }; items(tracks, key = { "t" + (it.id ?: it.name) }) { SpotifyTrackItem(it) } }
+                if (tracks.isNotEmpty()) { item { SectionHeader("Songs") }; items(tracks.size, key = { "t" + (tracks[it].id ?: tracks[it].name) }) { i -> SpotifyTrackItem(tracks[i], tracks, i) } }
                 if (albums.isNotEmpty()) {
                     item { SectionHeader("Albums") }
                     items(albums, key = { "a" + (it.id ?: it.name) }) { a ->
                         SpotifyRow(a.name, listOfNotNull(a.album_type?.replaceFirstChar { c -> c.uppercase() }, a.artists.joinToString(", ") { it.name }, a.release_date?.take(4)).joinToString(" · "),
-                            a.images.bestArt(), a.id ?: a.name) { openInSpotify(context, a.uri, a.external_urls.spotify) }
+                            a.images.bestArt(), a.id ?: a.name) { playContext(a.uri) }
                     }
                 }
                 if (playlists.isNotEmpty()) {
                     item { SectionHeader("Playlists") }
                     items(playlists, key = { "p" + it.id }) { p ->
-                        SpotifyRow(p.name, "Playlist · ${p.owner?.display_name ?: "Spotify"}", p.images.bestArt(), p.id) { openInSpotify(context, p.uri, p.external_urls.spotify) }
+                        SpotifyRow(p.name, "Playlist · ${p.owner?.display_name ?: "Spotify"}", p.images.bestArt(), p.id, trailing = Icons.Rounded.ChevronRight) { onPlaylist(p) }
                     }
                 }
                 item { Attribution() }
@@ -274,7 +297,7 @@ private fun LikedSongs(bottomPadding: Dp) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
             if (tracks.isEmpty()) item { EmptyState("No Liked Songs on Spotify", "Songs you like in Spotify appear here.") }
             else item { Text("${p.total} Liked Songs on Spotify", color = Wave.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-            items(tracks, key = { it.id ?: it.name }) { SpotifyTrackItem(it) }
+            items(tracks.size, key = { tracks[it].id ?: tracks[it].name }) { i -> SpotifyTrackItem(tracks[i], tracks, i) }
             item { Attribution() }
         }
     }
@@ -313,9 +336,15 @@ private fun PlaylistItems(pl: SpPlaylist, bottomPadding: Dp, onBack: () -> Unit)
     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack) { Text("‹ Playlists", color = Wave.Muted) }
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = { openInSpotify(context, pl.uri, pl.external_urls.spotify) }) { Text("Open in Spotify", color = SPOTIFY_GREEN) }
+        TextButton(onClick = { openInSpotify(context, pl.uri, pl.external_urls.spotify) }) { Text("Open in Spotify", color = Wave.Muted) }
     }
-    Text(pl.name, color = Wave.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 20.dp))
+    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(pl.name, color = Wave.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(Wave.Electric).clickable { playContext(pl.uri) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.PlayArrow, "Play playlist", tint = Wave.Ink, modifier = Modifier.size(30.dp)) }
+    }
     Spacer(Modifier.height(6.dp))
     LoadContent(page) { p ->
         val tracks = p.items.filterNotNull().mapNotNull { it.entry }.filter { it.type == null || it.type == "track" }
@@ -324,7 +353,7 @@ private fun PlaylistItems(pl: SpPlaylist, bottomPadding: Dp, onBack: () -> Unit)
                 EmptyState("No songs to show", "Spotify only shares the songs inside playlists you own. Open it in Spotify to listen.", action = "Open in Spotify",
                     onAction = { openInSpotify(context, pl.uri, pl.external_urls.spotify) })
             }
-            items(tracks.size) { i -> SpotifyTrackItem(tracks[i]) }
+            items(tracks.size) { i -> SpotifyTrackItem(tracks[i], tracks, i, pl.uri) }
             item { Attribution() }
         }
     }
@@ -335,6 +364,13 @@ private fun Attribution() {
     Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         SpotifyBadge()
         Spacer(Modifier.width(8.dp))
-        Text("Content from Spotify · plays in the Spotify app", color = Wave.Faint, style = MaterialTheme.typography.labelSmall)
+        Text("Content from Spotify · played by the Spotify app", color = Wave.Faint, style = MaterialTheme.typography.labelSmall)
     }
+}
+
+/** Plays an album or playlist from the start through Spotify. */
+private fun playContext(uri: String?) {
+    if (uri == null) return
+    val player = WaveApp.instance.spotifyPlayer
+    player.play(listOf(SpTrack(uri = uri)), 0, uri)
 }

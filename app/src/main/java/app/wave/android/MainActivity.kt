@@ -51,7 +51,17 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +108,8 @@ import app.wave.android.ui.screens.SignInWebScreen
 import app.wave.android.ui.screens.SpotifyScreen
 import app.wave.android.ui.screens.StudioScreen
 import app.wave.android.ui.screens.TrackActionsSheet
+import app.wave.android.ui.screens.SpotifyFullPlayer
+import app.wave.android.ui.screens.SpotifyMiniPlayer
 import app.wave.android.ui.screens.TrackScreen
 import app.wave.android.ui.screens.UploadScreen
 import app.wave.android.ui.screens.WelcomeScreen
@@ -192,6 +204,25 @@ fun WaveRoot() {
             .onFailure { snackbar.showSnackbar(it.message ?: "Spotify connection failed.") }
     }
 
+    // Spotify player: poll only while Wave is on screen, surface its messages, and never play over Wave's own player.
+    val spPlayer = app.spotifyPlayer
+    val spState by spPlayer.state.collectAsState()
+    val spConnected by app.spotify.connected.collectAsState()
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) spPlayer.setForeground(true)
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) spPlayer.setForeground(false)
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(Unit) { spPlayer.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(spConnected) { if (!spConnected) spPlayer.clear() else spPlayer.setForeground(true) }
+    LaunchedEffect(playerState.isPlaying) { if (playerState.isPlaying) spPlayer.pauseIfPlaying() }
+    val showSpotifyBar = spState.active && spState.track != null && (spState.playing || !playerState.isPlaying || playerState.current == null)
+    var spExpanded by remember { mutableStateOf(false) }
+
     // Media notification permission (Android 13+), asked the first time something plays.
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(playerState.current != null) {
@@ -222,7 +253,7 @@ fun WaveRoot() {
 
     val chrome = route !in NO_CHROME
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomPadding = (if (playerState.current != null) 170.dp else 100.dp) + navInset
+    val bottomPadding = (if (playerState.current != null || showSpotifyBar) 170.dp else 100.dp) + navInset
 
     val appScale by animateFloatAsState(if (revealed) 1f else 1.08f, tween(700), label = "appScale")
     val appAlpha by animateFloatAsState(if (revealed) 1f else 0f, tween(500), label = "appAlpha")
@@ -247,6 +278,7 @@ fun WaveRoot() {
                     composable("admin") { AdminScreen(bottomPadding) }
                     composable("signin") { SignInWebScreen() }
                     composable("spotify") { SpotifyScreen(bottomPadding) }
+                    composable("spotify/{tab}") { SpotifyScreen(bottomPadding, it.arguments?.getString("tab")) }
                     composable("audius") { AudiusScreen(bottomPadding) }
                     composable("audius/{genre}") { AudiusScreen(bottomPadding, it.arguments?.getString("genre")) }
                 }
@@ -257,7 +289,8 @@ fun WaveRoot() {
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Wave.Black.copy(alpha = .78f)))))
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-                            MiniPlayer(playerState, onExpand = { expanded = true })
+                            if (showSpotifyBar) SpotifyMiniPlayer(spState, onExpand = { spExpanded = true })
+                            else MiniPlayer(playerState, onExpand = { expanded = true })
                         }
                         BottomBar(route, navController)
                     }
@@ -272,6 +305,14 @@ fun WaveRoot() {
                 exit = slideOutVertically(tween(320)) { it } + fadeOut(),
             ) {
                 FullPlayer(playerState, onCollapse = { expanded = false })
+            }
+
+            AnimatedVisibility(
+                visible = spExpanded && spState.track != null,
+                enter = slideInVertically(tween(380)) { it } + fadeIn(),
+                exit = slideOutVertically(tween(320)) { it } + fadeOut(),
+            ) {
+                SpotifyFullPlayer(spState, onCollapse = { spExpanded = false })
             }
 
             if (showWelcome) {
@@ -303,7 +344,13 @@ private fun NavHostController.switchTab(route: String) {
 @Composable
 private fun BottomBar(route: String?, navController: NavHostController) {
     val shape = RoundedCornerShape(32.dp)
-    Row(
+    // Keep the last tab highlighted while on a sub-screen (artist, Spotify…).
+    var lastTab by rememberSaveable { mutableIntStateOf(0) }
+    val sel = TABS.indexOfFirst { it.route == route }.takeIf { it >= 0 }?.also { lastTab = it } ?: lastTab
+    val prevSel = remember { mutableIntStateOf(sel) }
+    val dir = remember(sel) { val d = if (sel >= prevSel.intValue) 1 else -1; prevSel.intValue = sel; d }
+
+    BoxWithConstraints(
         Modifier
             .navigationBarsPadding()
             .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
@@ -311,23 +358,42 @@ private fun BottomBar(route: String?, navController: NavHostController) {
             .height(68.dp)
             .frosted(shape)
             .padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        TABS.forEach { tab ->
-            val selected = route == tab.route
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(if (selected) Wave.Electric.copy(alpha = .10f) else Color.Transparent)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { navController.switchTab(tab.route) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(tab.icon, tab.label, tint = if (selected) Wave.Electric else Wave.Muted, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(tab.label, color = if (selected) Wave.Electric else Wave.Muted, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        val tabW = maxWidth / TABS.size
+        // Liquid pill: the leading edge springs ahead and the trailing edge follows,
+        // so the glass stretches over onto the next tab, then settles into shape.
+        val lead = spring<Dp>(dampingRatio = 0.7f, stiffness = 560f)
+        val trail = spring<Dp>(dampingRatio = 0.82f, stiffness = 160f)
+        val left by animateDpAsState(tabW * sel, if (dir > 0) trail else lead, label = "pillL")
+        val right by animateDpAsState(tabW * (sel + 1), if (dir > 0) lead else trail, label = "pillR")
+        val stretch = ((right - left) / tabW - 1f).coerceIn(0f, 2f)
+        val pillShape = RoundedCornerShape(26.dp)
+        Box(
+            Modifier
+                .offset(x = left)
+                .width(right - left)
+                .fillMaxHeight()
+                .graphicsLayer { scaleY = 1f - 0.12f * stretch.coerceAtMost(1f) }
+                .clip(pillShape)
+                .background(Wave.Electric.copy(alpha = .11f))
+                .border(1.dp, Wave.Electric.copy(alpha = .22f), pillShape),
+        )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            TABS.forEachIndexed { i, tab ->
+                val selected = i == sel
+                val tint by animateColorAsState(if (selected) Wave.Electric else Wave.Muted, tween(220), label = "tabTint")
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { navController.switchTab(tab.route) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                }
             }
         }
     }

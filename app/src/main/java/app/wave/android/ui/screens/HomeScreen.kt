@@ -56,7 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.wave.android.WaveApp
 import app.wave.android.data.HomeFeed
-import app.wave.android.data.Audius
+import app.wave.android.data.SpTrack
 import app.wave.android.data.Track
 import app.wave.android.ui.components.Load
 import app.wave.android.ui.components.AlbumCarousel
@@ -151,14 +151,15 @@ private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.c
             Spacer(Modifier.height(14.dp))
         }
 
-        item { QuickGrid(history) }
+        item { SpotifyHomeSection() }
+        item { Spacer(Modifier.height(8.dp)); QuickGrid(history) }
         item {
             Segmented(listOf("Discover", "Recent"), mode) { mode = it }
         }
 
         if (mode == "Recent") {
             if (history.isEmpty() && feed.recently_played.isEmpty()) item {
-                EmptyState("Nothing played yet", "Songs you play — from Wave or Audius — show up here so you can jump back in.")
+                EmptyState("Nothing played yet", "Songs you play in Wave show up here so you can jump back in. Your Spotify history is on Discover.")
             } else {
                 item { SectionHeader("Jump back in") }
                 item { TrackCarousel(history.take(12), "Jump back in") { l, i -> play(l, i, "Jump back in") } }
@@ -193,15 +194,14 @@ private fun HomeContent(feed: HomeFeed, name: String?, bottomPadding: androidx.c
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
                 Text(if (catalogueError != null) "Wave's catalogue is coming soon" else "Wave is just getting started", color = Wave.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    if (catalogueError != null) "Wave Musician uploads will appear here once Wave's website is live. Until then, enjoy free music from independent artists on Audius."
-                    else "No Wave Musicians have published yet. Until then, explore free music from independent artists on Audius.",
+                    if (catalogueError != null) "Wave Musician uploads will appear here once Wave's website is live. Until then, play your Spotify music above."
+                    else "No Wave Musicians have published yet. Until then, play your Spotify music above.",
                     color = Wave.Muted, style = MaterialTheme.typography.bodySmall,
                 )
                 if (app.account.me.value?.can_publish == true) TextButton(onClick = { nav.route("studio") }) { Text("Open Musician Studio", color = Wave.Electric) }
             }
         }
 
-        if (show("Songs")) item { AudiusHomeStrip() }
 
         val heroTracks = feed.featured_tracks
         if (show("Songs") && heroTracks.isNotEmpty()) {
@@ -322,16 +322,16 @@ private fun QuickGrid(history: List<Track>) {
     val lib = rememberLoad("quick-lib", me?.id) { if (me != null) runCatching { app.api.library() }.getOrNull() else null }
     val spConnected by app.spotify.connected.collectAsState()
     val spLists = rememberLoad("quick-sp", spConnected) { if (spConnected) runCatching { app.spotify.myPlaylists(limit = 4).items.filterNotNull() }.getOrDefault(emptyList()) else emptyList() }
-    val audius = rememberLoad("quick-audius") { runCatching { Audius.trendingPlaylists().take(8) }.getOrDefault(emptyList()) }
     val tiles = buildList {
         if (me != null) add(Quick("Liked Songs", null, "liked", liked = true) { nav.route("library") })
         lib.value?.playlists?.take(3)?.forEach { p -> add(Quick(p.name, p.artwork_url, p.id) { nav.playlist(p.id) }) }
         if (spConnected) {
-            add(Quick("Spotify Liked Songs", null, "sp-liked", spotify = true) { nav.route("spotify") })
-            spLists.value?.take(2)?.forEach { p -> add(Quick(p.name, p.images?.firstOrNull()?.url, p.id, spotify = true) { nav.route("spotify") }) }
+            add(Quick("Spotify Liked Songs", null, "sp-liked", spotify = true) { nav.route("spotify/liked") })
+            spLists.value?.take(3)?.forEach { p -> add(Quick(p.name, p.images?.firstOrNull()?.url, p.id, spotify = true) {
+                p.uri?.let { u -> app.spotifyPlayer.play(listOf(SpTrack(uri = u)), 0, u) }
+            }) }
         }
         history.distinctBy { it.artist_name }.take(4).forEach { t -> add(Quick(t.title, t.artwork_url, t.id) { app.player.play(listOf(t) + history.filter { it.id != t.id }.take(20), 0, "Jump back in") }) }
-        audius.value?.forEach { p -> add(Quick(p.playlist_name, p.artwork?.medium, p.id) { nav.route("audius") }) }
     }.take(8)
     if (tiles.isEmpty()) return
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

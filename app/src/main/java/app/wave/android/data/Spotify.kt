@@ -20,6 +20,8 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -54,17 +56,28 @@ import java.util.concurrent.TimeUnit
 @Serializable data class SpSaved(val added_at: String? = null, val track: SpTrack? = null)
 // Playlist items endpoint returns the entry under `item` (new) or `track` (old).
 @Serializable data class SpPlaylistEntry(val added_at: String? = null, val item: SpTrack? = null, val track: SpTrack? = null) { val entry get() = item ?: track }
+@Serializable data class SpDevice(val id: String? = null, val is_active: Boolean = false, val name: String = "", val type: String = "", val is_restricted: Boolean = false)
+@Serializable data class SpDevices(val devices: List<SpDevice> = emptyList())
+@Serializable data class SpContext(val uri: String? = null, val type: String? = null)
+@Serializable data class SpPlayback(
+    val device: SpDevice? = null, val is_playing: Boolean = false, val progress_ms: Long? = null, val item: SpTrack? = null,
+    val shuffle_state: Boolean = false, val repeat_state: String = "off", val context: SpContext? = null,
+)
+@Serializable data class SpPlayHistory(val track: SpTrack? = null, val played_at: String? = null)
+@Serializable data class SpRecent(val items: List<SpPlayHistory> = emptyList())
 @Serializable data class SpUser(val id: String = "", val display_name: String? = null, val images: List<SpImage> = emptyList())
 @Serializable private data class SpToken(val access_token: String, val token_type: String = "Bearer", val expires_in: Int = 3600, val refresh_token: String? = null, val scope: String? = null)
 @Serializable private data class SpError(val error: SpErrorBody? = null)
-@Serializable private data class SpErrorBody(val status: Int = 0, val message: String = "")
+@Serializable private data class SpErrorBody(val status: Int = 0, val message: String = "", val reason: String? = null)
 
-class SpotifyException(val status: Int, message: String) : Exception(message)
+class SpotifyException(val status: Int, message: String, val reason: String? = null) : Exception(message)
 
 /**
  * Spotify connection using the Authorization Code with PKCE flow — no client
- * secret is ever in the app. Wave only reads metadata (search, Liked Songs,
- * playlists) and links out; Spotify audio always plays in the Spotify app.
+ * secret is ever in the app. Wave reads your library (search, Liked Songs,
+ * playlists, recently played) and, with Premium, controls playback through
+ * Spotify Connect: the audio is played by the Spotify app on this phone,
+ * while Wave shows the player and sends play/pause/skip/seek.
  *
  * 1. beginLogin() makes a code_verifier + S256 code_challenge + state, saves the
  *    verifier/state, and returns the accounts.spotify.com/authorize URL.
@@ -87,6 +100,9 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
 
     /** Redirects waiting to be exchanged (from the loopback listener or a wave-spotify-login:// link). */
     val incoming = MutableStateFlow<Uri?>(null)
+
+    /** True once the user has connected with the playback permissions (older connections need a reconnect). */
+    val canControl: Boolean get() = prefs.getString(K_SCOPE, "").orEmpty().contains("user-modify-playback-state")
 
     private val isLoopback get() = redirectUri.startsWith("http://127.0.0.1")
     private var listener: Job? = null
@@ -212,6 +228,7 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
             .putString(K_ACCESS, t.access_token)
             .putLong(K_EXPIRES, System.currentTimeMillis() + t.expires_in * 1000L)
             .apply { t.refresh_token?.let { putString(K_REFRESH, it) } }   // Spotify may rotate it
+            .apply { t.scope?.let { putString(K_SCOPE, it) } }
             .apply()
         _connected.value = prefs.getString(K_REFRESH, null) != null || t.refresh_token != null
     }
@@ -241,31 +258,46 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, String>>?) = size > 40
     }
 
-    private suspend fun get(path: String, params: Map<String, String> = emptyMap(), attempt: Int = 0, refreshed: Boolean = false): String {
+    private suspend fun get(path: String, params: Map<String, String> = emptyMap(), cached: Boolean = true): String =
+        request("GET", path, params, null, cached)
+
+    /** PUT/POST to the Player API. Returns nothing; throws [SpotifyException] (reason NO_ACTIVE_DEVICE when nothing is playing). */
+    private suspend fun send(method: String, path: String, params: Map<String, String> = emptyMap(), body: String? = null) {
+        request(method, path, params, body ?: "", cached = false)
+    }
+
+    private suspend fun request(method: String, path: String, params: Map<String, String>, body: String?, cached: Boolean, attempt: Int = 0, refreshed: Boolean = false): String {
         if (System.currentTimeMillis() < quotaExceededUntil)
             throw SpotifyException(429, "Wave has used its Spotify quota for now. Spotify features will come back later.")
         val url = (API + path).toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
         // Short cache to stay within Spotify's quotas (no long-term storage of Spotify content).
-        synchronized(cache) { cache[url.toString()]?.let { (at, body) -> if (System.currentTimeMillis() - at < 60_000) return body } }
+        if (cached) synchronized(cache) { cache[url.toString()]?.let { (at, b) -> if (System.currentTimeMillis() - at < 60_000) return b } }
         val token = accessToken()
         val resp = withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).header("Authorization", "Bearer $token").build()).execute().use {
+            val rb = Request.Builder().url(url).header("Authorization", "Bearer $token")
+            if (method != "GET") rb.method(method, (body ?: "").toRequestBody("application/json".toMediaType()))
+            http.newCall(rb.build()).execute().use {
                 Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After"))
             }
         }
-        val (code, body, retryAfter) = resp
-        if (code in 200..299) { synchronized(cache) { cache[url.toString()] = System.currentTimeMillis() to body }; return body }
-        if (code == 401 && !refreshed) { accessToken(forceRefresh = true); return get(path, params, attempt, true) }
+        val (code, text, retryAfter) = resp
+        if (code in 200..299) { if (cached) synchronized(cache) { cache[url.toString()] = System.currentTimeMillis() to text }; return text }
+        if (code == 401 && !refreshed) { accessToken(forceRefresh = true); return request(method, path, params, body, cached, attempt, true) }
         if (code == 429) {
-            if (body.contains("QUOTA_EXCEEDED")) {
+            if (text.contains("QUOTA_EXCEEDED")) {
                 quotaExceededUntil = System.currentTimeMillis() + 60 * 60 * 1000 // stop calling; don't auto-retry
                 throw SpotifyException(429, "Wave has used its Spotify quota for now. Spotify features will come back later.")
             }
             val wait = (retryAfter?.toLongOrNull() ?: 2L).coerceIn(1, 15)
-            if (attempt < 3) { delay(wait * 1000); return get(path, params, attempt + 1, refreshed) }
+            if (attempt < 3) { delay(wait * 1000); return request(method, path, params, body, cached, attempt + 1, refreshed) }
             throw SpotifyException(429, "Spotify is busy right now. Try again in a minute.")
         }
-        val msg = runCatching { json.decodeFromString(SpError.serializer(), body).error?.message }.getOrNull()
+        val err = runCatching { json.decodeFromString(SpError.serializer(), text).error }.getOrNull()
+        val msg = err?.message
+        if (path.startsWith("/me/player") && code == 404)
+            throw SpotifyException(404, "Open Spotify on this phone once, then try again.", "NO_ACTIVE_DEVICE")
+        if (path.startsWith("/me/player") && code == 403)
+            throw SpotifyException(403, msg ?: "Spotify didn't allow that. Playback control needs Spotify Premium.", err?.reason)
         throw SpotifyException(code, when (code) {
             401 -> "Your Spotify connection expired. Please connect again."
             403 -> "Spotify refused access. Usually this means your Spotify account isn't on the app's User Management list, " +
@@ -292,6 +324,38 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
     suspend fun playlistItems(id: String, offset: Int = 0, limit: Int = 50): SpPaging<SpPlaylistEntry> =
         json.decodeFromString(SpPaging.serializer(SpPlaylistEntry.serializer()), get("/playlists/$id/items", mapOf("limit" to limit.toString(), "offset" to offset.toString())))
 
+    // ── Player (Spotify Connect, Premium) ─────────────────────────────────
+    /** Current playback, or null when nothing is playing anywhere (204). Never cached. */
+    suspend fun playback(): SpPlayback? {
+        val b = get("/me/player", cached = false)
+        return if (b.isBlank()) null else json.decodeFromString(SpPlayback.serializer(), b)
+    }
+    suspend fun devices(): List<SpDevice> = json.decodeFromString(SpDevices.serializer(), get("/me/player/devices", cached = false)).devices
+    suspend fun recentlyPlayed(limit: Int = 20): List<SpTrack> =
+        json.decodeFromString(SpRecent.serializer(), get("/me/player/recently-played", mapOf("limit" to limit.coerceIn(1, 50).toString())))
+            .items.mapNotNull { it.track }.distinctBy { it.id }
+
+    /** Play a list of track URIs, or a context (playlist/album) starting at a track. */
+    suspend fun play(uris: List<String>? = null, contextUri: String? = null, offsetUri: String? = null, deviceId: String? = null, positionMs: Long? = null) {
+        val parts = buildList {
+            contextUri?.let { add("\"context_uri\":${jstr(it)}") }
+            uris?.let { u -> add("\"uris\":[" + u.take(100).joinToString(",") { jstr(it) } + "]") }
+            offsetUri?.let { add("\"offset\":{\"uri\":${jstr(it)}}") }
+            positionMs?.let { add("\"position_ms\":$it") }
+        }
+        send("PUT", "/me/player/play", deviceId?.let { mapOf("device_id" to it) } ?: emptyMap(), if (parts.isEmpty()) "" else "{" + parts.joinToString(",") + "}")
+    }
+    suspend fun resume() = send("PUT", "/me/player/play")
+    suspend fun pause() = send("PUT", "/me/player/pause")
+    suspend fun next() = send("POST", "/me/player/next")
+    suspend fun previous() = send("POST", "/me/player/previous")
+    suspend fun seek(ms: Long) = send("PUT", "/me/player/seek", mapOf("position_ms" to ms.coerceAtLeast(0).toString()))
+    suspend fun shuffle(on: Boolean) = send("PUT", "/me/player/shuffle", mapOf("state" to on.toString()))
+    suspend fun repeat(mode: String) = send("PUT", "/me/player/repeat", mapOf("state" to mode))
+    suspend fun transfer(deviceId: String, play: Boolean) = send("PUT", "/me/player", body = "{\"device_ids\":[${jstr(deviceId)}],\"play\":$play}")
+
+    private fun jstr(v: String) = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
     private fun randomUrlSafe(bytes: Int): String = base64Url(ByteArray(bytes).also { SecureRandom().nextBytes(it) })
     private fun base64Url(b: ByteArray): String = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 
@@ -301,12 +365,13 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
         private const val TOKEN = "https://accounts.spotify.com/api/token"
         private const val API = "https://api.spotify.com/v1"
         private val DONE_PAGE = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wave · Spotify</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B2016;color:#F2F5F0;font:16px system-ui,sans-serif;text-align:center}
-a{display:inline-block;margin-top:18px;padding:14px 26px;border-radius:99px;background:#3DF27A;color:#0B0F0C;font-weight:700;text-decoration:none}</style></head>
+<title>Wave · Spotify</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FFFFFF;color:#0B0D14;font:16px system-ui,sans-serif;text-align:center}
+a{display:inline-block;margin-top:18px;padding:14px 26px;border-radius:99px;background:#1F4BFF;color:#FFFFFF;font-weight:700;text-decoration:none}</style></head>
 <body><div><h2>Spotify connected</h2><p>You can go back to Wave now.</p><a href="wave://spotify-done">Back to Wave</a></div>
 <script>setTimeout(function(){location.href='wave://spotify-done'},300)</script></body></html>"""
-        private const val SCOPES = "user-read-private user-library-read playlist-read-private playlist-read-collaborative"
+        private const val SCOPES = "user-read-private user-library-read playlist-read-private playlist-read-collaborative " +
+            "user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played"
         private const val K_VERIFIER = "code_verifier"; private const val K_STATE = "state"; private const val K_REDIRECT = "redirect_used"
-        private const val K_ACCESS = "access_token"; private const val K_REFRESH = "refresh_token"; private const val K_EXPIRES = "expires_at"
+        private const val K_SCOPE = "granted_scope"; private const val K_ACCESS = "access_token"; private const val K_REFRESH = "refresh_token"; private const val K_EXPIRES = "expires_at"
     }
 }

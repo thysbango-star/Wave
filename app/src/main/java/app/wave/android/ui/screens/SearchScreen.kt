@@ -60,8 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.wave.android.WaveApp
-import app.wave.android.data.Audius
-import app.wave.android.data.Audius.toWave
+import app.wave.android.data.SpSearch
 import app.wave.android.data.SearchResults
 import app.wave.android.data.SpTrack
 import app.wave.android.data.Track
@@ -69,6 +68,7 @@ import app.wave.android.ui.components.AlbumCarousel
 import app.wave.android.ui.components.ArtistCarousel
 import app.wave.android.ui.components.Chip
 import app.wave.android.ui.components.EmptyState
+import app.wave.android.ui.components.MediaCard
 import app.wave.android.ui.components.LocalNav
 import app.wave.android.ui.components.PlaylistCarousel
 import app.wave.android.ui.components.SectionHeader
@@ -97,22 +97,12 @@ fun SearchScreen(bottomPadding: Dp) {
     var recent by remember { mutableStateOf(app.session.recentSearches()) }
     val genres = rememberLoad("genres") { app.api.home().genres }
     val focusRequester = remember { FocusRequester() }
-    // Browse tiles: one real cover per genre from Audius' trending songs
-    val browseArt = rememberLoad("browse-art") {
-        val all = runCatching { Audius.trending() }.getOrDefault(emptyList())
-        val map = all.groupBy { (it.genre ?: "").lowercase() }.mapValues { (_, v) -> v.first().artwork?.medium }.toMutableMap()
-        // fill genres missing from the overall chart, one light request each (well inside Audius' rate limit)
-        for (g in Audius.GENRES) if (map[g.lowercase()] == null) {
-            runCatching { Audius.trending(g).firstOrNull()?.artwork?.medium }.getOrNull()?.let { map[g.lowercase()] = it }
-        }
-        map.toMap()
-    }.value.orEmpty()
     val historyVersion by app.session.historyVersion.collectAsState()
     val favGenres = remember(historyVersion) {
         app.session.history().mapNotNull { it.genre?.takeIf { g -> g.isNotBlank() } }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.take(6).map { it.key }
     }
-    val openGenre: (String) -> Unit = { g -> if (Audius.GENRES.any { it.equals(g, true) }) nav.route("audius/" + android.net.Uri.encode(g)) else nav.genre(g) }
+    val openGenre: (String) -> Unit = { g -> query = g }
 
     LaunchedEffect(query, tab) {
         val q = query.trim()
@@ -127,24 +117,21 @@ fun SearchScreen(bottomPadding: Dp) {
         loading = false
     }
 
-    // Free, full-length independent music from Audius alongside Wave's catalogue
-    var audius by remember { mutableStateOf<List<Track>>(emptyList()) }
-    LaunchedEffect(query, tab) {
-        val q = query.trim()
-        if (q.isEmpty() || (tab != "all" && tab != "tracks")) { audius = emptyList(); return@LaunchedEffect }
-        delay(320)
-        audius = runCatching { Audius.searchTracks(q).take(8).map { it.toWave() } }.getOrDefault(emptyList())
-    }
-
-    // Spotify (link-out) results when the user has connected Spotify
+    // Spotify comes first: songs, albums and playlists, all playable in Wave.
     val spConnected by app.spotify.connected.collectAsState()
-    var spotifyTracks by remember { mutableStateOf<List<SpTrack>>(emptyList()) }
-    LaunchedEffect(query, tab, spConnected) {
+    var spRes by remember { mutableStateOf<SpSearch?>(null) }
+    var spLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(query, spConnected) {
         val q = query.trim()
-        if (!spConnected || q.isEmpty() || (tab != "all" && tab != "tracks")) { spotifyTracks = emptyList(); return@LaunchedEffect }
-        delay(380)
-        spotifyTracks = runCatching { app.spotify.search(q, types = "track", limit = 5).tracks?.items.orEmpty().filterNotNull() }.getOrDefault(emptyList())
+        if (!spConnected || q.isEmpty()) { spRes = null; spLoading = false; return@LaunchedEffect }
+        delay(300)
+        spLoading = true
+        spRes = runCatching { app.spotify.search(q, types = "track,album,playlist", limit = 10) }.getOrNull()
+        spLoading = false
     }
+    val spTracks = spRes?.tracks?.items.orEmpty().filterNotNull()
+    val spAlbums = spRes?.albums?.items.orEmpty().filterNotNull()
+    val spLists = spRes?.playlists?.items.orEmpty().filterNotNull()
 
     fun commit(q: String) {
         if (q.isBlank()) return
@@ -163,7 +150,7 @@ fun SearchScreen(bottomPadding: Dp) {
                 Icon(Icons.Rounded.Search, null, tint = Wave.Muted)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Songs, artists, albums, genres", color = Wave.Faint, style = MaterialTheme.typography.bodyLarge)
+                    if (query.isEmpty()) Text(if (spConnected) "Search Spotify and Wave" else "Songs, artists, albums, genres", color = Wave.Faint, style = MaterialTheme.typography.bodyLarge)
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -205,15 +192,16 @@ fun SearchScreen(bottomPadding: Dp) {
                     }
                 }
             }
+            if (!spConnected && app.spotify.isConfigured) item { SpotifyHomeSection() }
             item { SectionHeader("Browse all") }
-            val tiles = genres.value.orEmpty().map { it to true } + Audius.GENRES.map { it to false }
+            val tiles = genres.value.orEmpty().map { it to true } + SPOTIFY_GENRES.map { it to false }
             items(tiles.chunked(2).size) { r ->
                 val row = tiles.chunked(2)[r]
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (g, wave) ->
                         val idx = tiles.indexOfFirst { it.first == g }
-                        BrowseTile(g, browseArt[g.lowercase()], BROWSE_COLORS[idx % BROWSE_COLORS.size], if (wave) "On Wave" else null, Modifier.weight(1f)) {
-                            if (wave) nav.genre(g) else nav.route("audius/" + android.net.Uri.encode(g))
+                        BrowseTile(g, null, BROWSE_COLORS[idx % BROWSE_COLORS.size], if (wave) "On Wave" else null, Modifier.weight(1f)) {
+                            if (wave) nav.genre(g) else { query = g }
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -244,16 +232,52 @@ fun SearchScreen(bottomPadding: Dp) {
             Spacer(Modifier.height(8.dp))
         }
 
+        if (spConnected) {
+            if (spLoading && spRes == null) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { WaveLoader() } }
+            if (spTracks.isNotEmpty() && (tab == "all" || tab == "tracks")) {
+                item { SectionHeader("Songs on Spotify") }
+                items(spTracks.size) { i -> SpotifyTrackItem(spTracks[i], spTracks, i) }
+            }
+            if (spAlbums.isNotEmpty() && (tab == "all" || tab == "albums")) {
+                item { SectionHeader("Albums on Spotify") }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(spAlbums.size) { i ->
+                            val al = spAlbums[i]
+                            MediaCard(al.name, al.artists.joinToString(", ") { it.name }, al.images.firstOrNull()?.url, al.id ?: al.name, onClick = {
+                                al.uri?.let { u -> app.spotifyPlayer.play(listOf(SpTrack(uri = u)), 0, u) }
+                            })
+                        }
+                    }
+                }
+            }
+            if (spLists.isNotEmpty() && (tab == "all" || tab == "playlists")) {
+                item { SectionHeader("Playlists on Spotify") }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(spLists.size) { i ->
+                            val pl = spLists[i]
+                            MediaCard(pl.name, pl.owner?.display_name ?: "Spotify", pl.images?.firstOrNull()?.url, pl.id, onClick = {
+                                pl.uri?.let { u -> app.spotifyPlayer.play(listOf(SpTrack(uri = u)), 0, u) }
+                            })
+                        }
+                    }
+                }
+            }
+            if (spRes != null) item { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) { SpotifyBadge() } }
+        } else if (app.spotify.isConfigured) item { SpotifyHomeSection() }
+
         val r = results
+        val hasSpotify = spTracks.isNotEmpty() || spAlbums.isNotEmpty() || spLists.isNotEmpty()
         when {
             loading && r == null -> item { Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { WaveLoader() } }
-            error != null && r == null -> item { EmptyState("Search is unavailable", error ?: "") }
+            error != null && r == null -> if (!hasSpotify && !spLoading) item { EmptyState("Search is unavailable", error ?: "") }
             r == null -> {}
-            r.isEmpty -> item { EmptyState("No results for “${query.trim()}”", "Check the spelling, or try an artist, song or genre.") }
+            r.isEmpty -> if (!hasSpotify && !spLoading) item { EmptyState("No results for “${query.trim()}”", "Check the spelling, or try an artist, song or genre.") }
             else -> {
                 if (loading) item { Box(Modifier.fillMaxWidth().padding(4.dp), contentAlignment = Alignment.Center) { WaveLoader(Modifier.size(20.dp)) } }
                 if (r.tracks.isNotEmpty()) {
-                    item { SectionHeader("Songs") }
+                    item { SectionHeader("Songs on Wave") }
                     items(r.tracks.size) { i ->
                         val t = r.tracks[i]
                         TrackRow(
@@ -277,24 +301,6 @@ fun SearchScreen(bottomPadding: Dp) {
                 }
             }
         }
-        if (audius.isNotEmpty()) {
-            item { SectionHeader("From Audius", action = "More", onAction = { nav.route("audius") }) }
-            items(audius.size) { i ->
-                val t = audius[i]
-                TrackRow(
-                    t, onClick = { commit(query); app.player.play(audius, i, "Audius · ${query.trim()}") },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    isCurrent = playerState.current?.id == t.id, isPlaying = playerState.isPlaying,
-                    onMore = { nav.trackActions(t) },
-                )
-            }
-            item { AudiusCredit() }
-        }
-        if (spotifyTracks.isNotEmpty()) {
-            item { SectionHeader("From Spotify", action = "More", onAction = { nav.route("spotify") }) }
-            items(spotifyTracks.size) { i -> SpotifyTrackItem(spotifyTracks[i]) }
-            item { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) { SpotifyBadge() } }
-        }
     }
 }
 
@@ -306,7 +312,7 @@ private val BROWSE_COLORS = listOf(
 /** Colourful browse card: title top-left, a real cover tilted into the bottom-right corner. */
 @Composable
 private fun BrowseTile(title: String, art: String?, color: Color, tag: String?, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(108.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(color, color.copy(alpha = .78f)))).clickable(onClick = onClick)) {
+    Box(modifier.height(108.dp).clip(RoundedCornerShape(22.dp)).background(color).clickable(onClick = onClick)) {
         Column(Modifier.padding(14.dp).fillMaxWidth(.62f)) {
             Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (tag != null) Text(tag, color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelSmall)
@@ -319,3 +325,5 @@ private fun BrowseTile(title: String, art: String?, color: Color, tag: String?, 
         )
     }
 }
+
+private val SPOTIFY_GENRES = listOf("Pop", "Hip-Hop", "R&B", "Amapiano", "Afrobeats", "Dance", "Electronic", "Rock", "Indie", "Lo-Fi", "Jazz", "Gospel")

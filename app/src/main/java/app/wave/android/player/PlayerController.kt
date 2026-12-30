@@ -216,6 +216,7 @@ class PlayerController(
         sync()
     }
 
+    fun pause() { controller?.pause() }
     fun toggle() { controller?.let { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_ENDED) it.seekTo(0, 0); it.play() } } }
     fun next() { controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() } }
     fun previous() { controller?.seekToPrevious() }
