@@ -101,6 +101,30 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
     /** Redirects waiting to be exchanged (from the loopback listener or a wave-spotify-login:// link). */
     val incoming = MutableStateFlow<Uri?>(null)
 
+    /** Sign-in progress, shown on screen: true while Wave swaps Spotify's code for tokens. */
+    val loginBusy = MutableStateFlow(false)
+    /** The last sign-in error, shown on screen (null when fine). */
+    val loginError = MutableStateFlow<String?>(null)
+    /** Bumped each time a sign-in completes, so the UI can move on. */
+    val loginDone = MutableStateFlow(0)
+    private var finishing: Job? = null
+
+    /**
+     * Finish sign-in in the app's own scope, so leaving and returning from the browser
+     * (which can rebuild the screen) never cancels the token exchange halfway.
+     */
+    fun finishLogin(uri: Uri) {
+        if (finishing?.isActive == true) return
+        finishing = scope.launch {
+            loginBusy.value = true
+            loginError.value = null
+            handleCallback(uri)
+                .onSuccess { loginDone.value++ }
+                .onFailure { loginError.value = it.message ?: "Spotify sign-in failed." }
+            loginBusy.value = false
+        }
+    }
+
     /** True once the user has connected with the playback permissions (older connections need a reconnect). */
     val canControl: Boolean get() = prefs.getString(K_SCOPE, "").orEmpty().contains("user-modify-playback-state")
 
@@ -129,19 +153,24 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
             try {
                 while (true) {
                     val client = server.accept()
-                    client.use { c ->
+                    // One bad connection (a browser preconnect that sends nothing, a favicon) must not stop the listener.
+                    val handled = runCatching { client.use { c ->
+                        c.soTimeout = 15_000
                         val line = c.getInputStream().bufferedReader().readLine().orEmpty() // GET /callback?code=…&state=… HTTP/1.1
                         val target = line.split(' ').getOrNull(1).orEmpty()
-                        val ours = target.startsWith(path)
+                        val ours = target.startsWith(path) && (target.contains("code=") || target.contains("error="))
+                        // Start the token exchange first: even if the browser drops the page, sign-in still completes.
+                        if (ours) finishLogin(Uri.parse("http://127.0.0.1$target"))
                         val html = if (ours) DONE_PAGE else "<html><body>Not found</body></html>"
                         val bytes = html.toByteArray()
-                        c.getOutputStream().apply {
+                        runCatching { c.getOutputStream().apply {
                             write(("HTTP/1.1 ${if (ours) "200 OK" else "404 Not Found"}\r\nContent-Type: text/html; charset=utf-8\r\n" +
                                 "Content-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n").toByteArray())
                             write(bytes); flush()
-                        }
-                        if (ours) { incoming.value = Uri.parse("http://127.0.0.1$target"); return@launch }
-                    }
+                        } }
+                        ours
+                    } }.getOrDefault(false)
+                    if (handled) return@launch
                 }
             } catch (e: SocketTimeoutException) {
             } catch (e: Exception) {
@@ -162,6 +191,7 @@ class Spotify(context: Context, private val scope: CoroutineScope) {
         val verifier = randomUrlSafe(64)          // 86 chars, within the 43–128 limit
         val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
         val state = randomUrlSafe(16)
+        loginError.value = null
         val redirect = if (isLoopback) startLoopback() else redirectUri
         prefs.edit().putString(K_VERIFIER, verifier).putString(K_STATE, state).putString(K_REDIRECT, redirect).apply()
         return Uri.parse(AUTHORIZE).buildUpon()

@@ -388,7 +388,10 @@ private fun SpotifyAccount() {
             Spacer(Modifier.height(10.dp))
             Text("Use your Spotify account to sign in to Wave and play your Spotify music here.", color = Wave.Muted, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(28.dp))
-            PillButton("Continue with Spotify", nav.signIn, Modifier.fillMaxWidth())
+            val busy by sp.loginBusy.collectAsState()
+            val err by sp.loginError.collectAsState()
+            PillButton(if (busy) "Signing in with Spotify…" else "Continue with Spotify", nav.signIn, Modifier.fillMaxWidth(), loading = busy, enabled = !busy)
+            err?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Wave.Danger, style = MaterialTheme.typography.bodySmall) }
             return@Column
         }
         val u = user.value

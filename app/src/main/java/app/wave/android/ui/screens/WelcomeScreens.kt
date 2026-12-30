@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,7 +102,13 @@ fun WelcomeScreen(onSignIn: () -> Unit, onBrowse: () -> Unit) {
                 PillButton("Log in", onSignIn, Modifier.fillMaxWidth(), primary = false)
             } else {
                 // Until Wave's website is live, Spotify is the login.
-                PillButton("Continue with Spotify", onSignIn, Modifier.fillMaxWidth())
+                val busy by WaveApp.instance.spotify.loginBusy.collectAsState()
+                val err by WaveApp.instance.spotify.loginError.collectAsState()
+                PillButton(if (busy) "Signing in with Spotify…" else "Continue with Spotify", onSignIn, Modifier.fillMaxWidth(), loading = busy, enabled = !busy)
+                err?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(it, color = Wave.Danger, style = MaterialTheme.typography.bodySmall)
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(

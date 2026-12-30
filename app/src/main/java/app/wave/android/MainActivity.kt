@@ -194,20 +194,23 @@ fun WaveRoot() {
             .onFailure { snackbar.showSnackbar(it.message ?: "Sign-in didn't complete. Please try again.") }
     }
 
-    // Spotify PKCE callback → exchange the code for tokens
+    // Spotify sign-in: the code exchange runs in the app's scope (see Spotify.finishLogin); here we only react.
     val spCallback by app.spotify.incoming.collectAsState()
     LaunchedEffect(spCallback) {
         val uri = spCallback ?: return@LaunchedEffect
         app.spotify.incoming.value = null
-        app.spotify.handleCallback(uri)
-            .onSuccess {
-                app.session.seenWelcome = true
-                showWelcome = false
-                navController.switchTab("home")
-                snackbar.showSnackbar(if (app.api.isConfigured) "Spotify connected" else "Signed in with Spotify")
-            }
-            .onFailure { snackbar.showSnackbar(it.message ?: "Spotify connection failed.") }
+        app.spotify.finishLogin(uri)
     }
+    val spDone by app.spotify.loginDone.collectAsState()
+    LaunchedEffect(spDone) {
+        if (spDone == 0) return@LaunchedEffect
+        app.session.seenWelcome = true
+        showWelcome = false
+        navController.switchTab("home")
+        snackbar.showSnackbar(if (app.api.isConfigured) "Spotify connected" else "Signed in with Spotify")
+    }
+    val spLoginError by app.spotify.loginError.collectAsState()
+    LaunchedEffect(spLoginError) { spLoginError?.let { snackbar.showSnackbar(it) } }
 
     // Spotify player: poll only while Wave is on screen, surface its messages, and never play over Wave's own player.
     val spPlayer = app.spotifyPlayer
@@ -307,7 +310,6 @@ fun WaveRoot() {
                     }
                 }
 
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding))
             }
 
             AnimatedVisibility(
@@ -340,6 +342,9 @@ fun WaveRoot() {
             if (showIntro) {
                 IntroAnimation(onReveal = { revealed = true }, onFinished = { showIntro = false; revealed = true })
             }
+
+            // On top of everything (welcome screen included), so messages are never hidden.
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (showWelcome) navInset + 24.dp else bottomPadding))
         }
     }
 }
