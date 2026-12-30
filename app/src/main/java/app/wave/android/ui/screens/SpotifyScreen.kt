@@ -88,7 +88,7 @@ private fun List<SpImage>?.bestArt(): String? = this?.sortedBy { kotlin.math.abs
 
 /** "Listen on Spotify" attribution chip shown with Spotify content. */
 @Composable
-private fun SpotifyBadge(modifier: Modifier = Modifier) {
+fun SpotifyBadge(modifier: Modifier = Modifier) {
     Row(modifier.clip(RoundedCornerShape(50)).background(SPOTIFY_GREEN.copy(alpha = .14f)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(SPOTIFY_GREEN))
         Spacer(Modifier.width(5.dp))
@@ -115,7 +115,7 @@ private fun SpotifyRow(title: String, subtitle: String, art: String?, seed: Stri
 }
 
 @Composable
-private fun TrackItem(t: SpTrack) {
+fun SpotifyTrackItem(t: SpTrack) {
     val context = LocalContext.current
     SpotifyRow(
         t.name, t.artists.joinToString(", ") { it.name } + (t.album?.name?.let { " · $it" } ?: ""),
@@ -245,7 +245,7 @@ private fun SpotifySearch(bottomPadding: Dp, onPlaylist: (SpPlaylist) -> Unit) {
                 val albums = r.albums?.items.orEmpty().filterNotNull()
                 val playlists = r.playlists?.items.orEmpty().filterNotNull()
                 if (tracks.isEmpty() && albums.isEmpty() && playlists.isEmpty()) item { EmptyState("No Spotify results", "Try a different search.") }
-                if (tracks.isNotEmpty()) { item { SectionHeader("Songs") }; items(tracks, key = { "t" + (it.id ?: it.name) }) { TrackItem(it) } }
+                if (tracks.isNotEmpty()) { item { SectionHeader("Songs") }; items(tracks, key = { "t" + (it.id ?: it.name) }) { SpotifyTrackItem(it) } }
                 if (albums.isNotEmpty()) {
                     item { SectionHeader("Albums") }
                     items(albums, key = { "a" + (it.id ?: it.name) }) { a ->
@@ -274,7 +274,7 @@ private fun LikedSongs(bottomPadding: Dp) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
             if (tracks.isEmpty()) item { EmptyState("No Liked Songs on Spotify", "Songs you like in Spotify appear here.") }
             else item { Text("${p.total} Liked Songs on Spotify", color = Wave.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-            items(tracks, key = { it.id ?: it.name }) { TrackItem(it) }
+            items(tracks, key = { it.id ?: it.name }) { SpotifyTrackItem(it) }
             item { Attribution() }
         }
     }
@@ -324,7 +324,7 @@ private fun PlaylistItems(pl: SpPlaylist, bottomPadding: Dp, onBack: () -> Unit)
                 EmptyState("No songs to show", "Spotify only shares the songs inside playlists you own. Open it in Spotify to listen.", action = "Open in Spotify",
                     onAction = { openInSpotify(context, pl.uri, pl.external_urls.spotify) })
             }
-            items(tracks.size) { i -> TrackItem(tracks[i]) }
+            items(tracks.size) { i -> SpotifyTrackItem(tracks[i]) }
             item { Attribution() }
         }
     }

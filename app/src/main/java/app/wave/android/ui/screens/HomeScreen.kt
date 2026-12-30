@@ -312,7 +312,7 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 }
 
 // ── quick-access grid & segmented toggle ──────────────────────────────────
-private data class Quick(val title: String, val art: String?, val seed: String, val liked: Boolean = false, val onClick: () -> Unit)
+private data class Quick(val title: String, val art: String?, val seed: String, val liked: Boolean = false, val spotify: Boolean = false, val onClick: () -> Unit)
 
 @Composable
 private fun QuickGrid(history: List<Track>) {
@@ -320,10 +320,16 @@ private fun QuickGrid(history: List<Track>) {
     val nav = LocalNav.current
     val me by app.account.me.collectAsState()
     val lib = rememberLoad("quick-lib", me?.id) { if (me != null) runCatching { app.api.library() }.getOrNull() else null }
+    val spConnected by app.spotify.connected.collectAsState()
+    val spLists = rememberLoad("quick-sp", spConnected) { if (spConnected) runCatching { app.spotify.myPlaylists(limit = 4).items.filterNotNull() }.getOrDefault(emptyList()) else emptyList() }
     val audius = rememberLoad("quick-audius") { runCatching { Audius.trendingPlaylists().take(8) }.getOrDefault(emptyList()) }
     val tiles = buildList {
         if (me != null) add(Quick("Liked Songs", null, "liked", liked = true) { nav.route("library") })
         lib.value?.playlists?.take(3)?.forEach { p -> add(Quick(p.name, p.artwork_url, p.id) { nav.playlist(p.id) }) }
+        if (spConnected) {
+            add(Quick("Spotify Liked Songs", null, "sp-liked", spotify = true) { nav.route("spotify") })
+            spLists.value?.take(2)?.forEach { p -> add(Quick(p.name, p.images?.firstOrNull()?.url, p.id, spotify = true) { nav.route("spotify") }) }
+        }
         history.distinctBy { it.artist_name }.take(4).forEach { t -> add(Quick(t.title, t.artwork_url, t.id) { app.player.play(listOf(t) + history.filter { it.id != t.id }.take(20), 0, "Jump back in") }) }
         audius.value?.forEach { p -> add(Quick(p.playlist_name, p.artwork?.medium, p.id) { nav.route("audius") }) }
     }.take(8)
@@ -341,15 +347,21 @@ private fun QuickGrid(history: List<Track>) {
 @Composable
 private fun QuickTile(q: Quick, modifier: Modifier) {
     Row(modifier.height(58.dp).glass(RoundedCornerShape(14.dp)).clickable(onClick = q.onClick), verticalAlignment = Alignment.CenterVertically) {
-        if (q.liked) {
+        if (q.spotify && q.art == null) {
+            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Color(0xFF0E5A2E), Color(0xFF1ED760)))), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+        } else if (q.liked) {
             Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Wave.Forest500, Wave.Electric))), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Favorite, null, tint = Wave.White, modifier = Modifier.size(24.dp))
             }
         } else {
             Artwork(q.art, q.seed, Modifier.size(58.dp), RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
         }
-        Text(q.title, color = Wave.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp))
+        Column(Modifier.padding(horizontal = 10.dp)) {
+            Text(q.title, color = Wave.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = if (q.spotify) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (q.spotify) Text("Spotify", color = Color(0xFF1ED760), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

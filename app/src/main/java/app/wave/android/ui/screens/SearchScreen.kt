@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +63,7 @@ import app.wave.android.WaveApp
 import app.wave.android.data.Audius
 import app.wave.android.data.Audius.toWave
 import app.wave.android.data.SearchResults
+import app.wave.android.data.SpTrack
 import app.wave.android.data.Track
 import app.wave.android.ui.components.AlbumCarousel
 import app.wave.android.ui.components.ArtistCarousel
@@ -132,6 +134,16 @@ fun SearchScreen(bottomPadding: Dp) {
         if (q.isEmpty() || (tab != "all" && tab != "tracks")) { audius = emptyList(); return@LaunchedEffect }
         delay(320)
         audius = runCatching { Audius.searchTracks(q).take(8).map { it.toWave() } }.getOrDefault(emptyList())
+    }
+
+    // Spotify (link-out) results when the user has connected Spotify
+    val spConnected by app.spotify.connected.collectAsState()
+    var spotifyTracks by remember { mutableStateOf<List<SpTrack>>(emptyList()) }
+    LaunchedEffect(query, tab, spConnected) {
+        val q = query.trim()
+        if (!spConnected || q.isEmpty() || (tab != "all" && tab != "tracks")) { spotifyTracks = emptyList(); return@LaunchedEffect }
+        delay(380)
+        spotifyTracks = runCatching { app.spotify.search(q, types = "track", limit = 5).tracks?.items.orEmpty().filterNotNull() }.getOrDefault(emptyList())
     }
 
     fun commit(q: String) {
@@ -277,6 +289,11 @@ fun SearchScreen(bottomPadding: Dp) {
                 )
             }
             item { AudiusCredit() }
+        }
+        if (spotifyTracks.isNotEmpty()) {
+            item { SectionHeader("From Spotify", action = "More", onAction = { nav.route("spotify") }) }
+            items(spotifyTracks.size) { i -> SpotifyTrackItem(spotifyTracks[i]) }
+            item { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) { SpotifyBadge() } }
         }
     }
 }
