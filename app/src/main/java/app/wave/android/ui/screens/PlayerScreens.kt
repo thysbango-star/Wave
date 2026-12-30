@@ -110,7 +110,7 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
             }
             if (t.isWave) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .10f))
+                    Modifier.size(40.dp).clip(CircleShape).background(Wave.White.copy(alpha = .10f))
                         .clickable { if (!app.account.signedIn) nav.signIn() else app.account.toggleLike(t) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -120,13 +120,13 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                 Spacer(Modifier.width(8.dp))
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f)).clickable(onClick = player::toggle),
+                Modifier.size(40.dp).clip(CircleShape).background(Wave.Electric).clickable(onClick = player::toggle),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", tint = Wave.White, modifier = Modifier.size(24.dp))
+                Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", tint = Wave.Ink, modifier = Modifier.size(24.dp))
             }
         }
-        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.12f))) {
+        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Wave.GlassStrong)) {
             Box(Modifier.fillMaxWidth(state.progress).fillMaxHeight().background(Wave.Electric))
         }
     }
@@ -146,7 +146,7 @@ fun rememberArtworkColor(url: String?, fallback: Color = Wave.Forest700): Color 
             val p = Palette.from(bmp).generate()
             val argb = p.getVibrantColor(p.getDominantColor(fallback.toArgbSafe()))
             // keep it moody: darken so white text always reads well
-            color = lerp(Color(argb), Color.Black, 0.18f)
+            color = Color(argb)
         }
     }
     return animateColorAsState(color, tween(700), label = "artColor").value
@@ -176,7 +176,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(0f to art, 0.55f to lerp(art, Wave.Forest900, 0.65f), 1f to Wave.Forest950)),
+            .background(Brush.verticalGradient(0f to lerp(art, Wave.Forest950, 0.78f), 0.6f to Wave.Forest950, 1f to Wave.Forest950)),
     ) {
         Column(
             Modifier
@@ -212,8 +212,8 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(34.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(34.dp))
+                    .background(Wave.Glass)
+                    .border(1.dp, Wave.GlassBorder, RoundedCornerShape(34.dp))
                     .padding(8.dp),
             ) {
                 Artwork(t.artwork_url, t.id, Modifier.fillMaxSize(), RoundedCornerShape(28.dp))
@@ -249,7 +249,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 value = sliderValue,
                 onValueChange = { dragging = true; dragValue = it },
                 onValueChangeFinished = { player.seekTo(dragValue); dragging = false },
-                colors = SliderDefaults.colors(thumbColor = Wave.White, activeTrackColor = Wave.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
+                colors = SliderDefaults.colors(thumbColor = Wave.Electric, activeTrackColor = Wave.Electric, inactiveTrackColor = Wave.White.copy(alpha = 0.25f)),
             )
             Row(Modifier.fillMaxWidth()) {
                 val pos = if (dragging) (dragValue * state.durationMs).toLong() else state.positionMs
@@ -263,10 +263,10 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 IconButton(onClick = player::toggleShuffle) { Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (state.shuffle) Wave.Electric else Wave.White, modifier = Modifier.size(28.dp)) }
                 IconButton(onClick = player::previous, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Wave.White, modifier = Modifier.size(44.dp)) }
                 Box(
-                    Modifier.size(84.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape).clickable(onClick = player::toggle),
+                    Modifier.size(84.dp).clip(CircleShape).background(Wave.Electric).clickable(onClick = player::toggle),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", tint = Wave.White, modifier = Modifier.size(46.dp))
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", tint = Wave.Ink, modifier = Modifier.size(46.dp))
                 }
                 IconButton(onClick = player::next, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Next", tint = Wave.White, modifier = Modifier.size(44.dp)) }
                 IconButton(onClick = player::cycleRepeat) {
@@ -289,7 +289,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 Icon(Icons.Rounded.VolumeDown, null, tint = Wave.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                 Slider(
                     value = state.volume, onValueChange = player::setVolume, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-                    colors = SliderDefaults.colors(thumbColor = Wave.White, activeTrackColor = Wave.White.copy(alpha = 0.8f), inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
+                    colors = SliderDefaults.colors(thumbColor = Wave.White, activeTrackColor = Wave.White.copy(alpha = 0.8f), inactiveTrackColor = Wave.White.copy(alpha = 0.2f)),
                 )
                 Icon(Icons.Rounded.VolumeUp, null, tint = Wave.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
             }
@@ -297,8 +297,8 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
             if (t.lyrics.isNotBlank()) {
                 Spacer(Modifier.height(16.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(26.dp)).clickable { showLyrics = true }.padding(20.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Wave.Glass)
+                        .border(1.dp, Wave.GlassBorder, RoundedCornerShape(26.dp)).clickable { showLyrics = true }.padding(20.dp),
                 ) {
                     Text("Lyrics", color = Wave.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))

@@ -122,7 +122,7 @@ private fun HeroHeader(
         }
         IconButton(
             onClick = nav.back,
-            modifier = Modifier.statusBarsPadding().padding(12.dp).size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)),
+            modifier = Modifier.statusBarsPadding().padding(12.dp).size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)),
         ) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Wave.White) }
 
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
@@ -354,7 +354,7 @@ fun ArtistScreen(id: String, bottomPadding: Dp) {
                 Box(Modifier.fillMaxWidth()) {
                     Artwork(a.banner_url ?: a.avatar_url, a.id + "banner", Modifier.fillMaxWidth().height(300.dp), RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
                     Box(Modifier.fillMaxWidth().height(300.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.5f to Color.Transparent, 1f to Wave.Forest900)))
-                    IconButton(onClick = nav.back, modifier = Modifier.statusBarsPadding().padding(12.dp).size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))) {
+                    IconButton(onClick = nav.back, modifier = Modifier.statusBarsPadding().padding(12.dp).size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f))) {
                         Icon(Icons.Rounded.ArrowBack, "Back", tint = Wave.White)
                     }
                     Artwork(

@@ -299,8 +299,8 @@ fun SearchScreen(bottomPadding: Dp) {
 }
 
 private val BROWSE_COLORS = listOf(
-    Color(0xFF1E7A4F), Color(0xFF8A2D5C), Color(0xFF0E6E74), Color(0xFFB4532A), Color(0xFF3B4FA8), Color(0xFF6B3FA0),
-    Color(0xFF9A7A16), Color(0xFF2F6B3B), Color(0xFFA23B3B), Color(0xFF136F63), Color(0xFF7A4A8C), Color(0xFF4C6A1F),
+    Color(0xFF1F4BFF), Color(0xFF0B1A4A), Color(0xFF3F6BFF), Color(0xFF1236D6), Color(0xFF16214F), Color(0xFF2B59FF),
+    Color(0xFF0E2C8C), Color(0xFF4C7BFF), Color(0xFF1A2F7A), Color(0xFF2747C8), Color(0xFF0B0D14), Color(0xFF3355E8),
 )
 
 /** Colourful browse card: title top-left, a real cover tilted into the bottom-right corner. */

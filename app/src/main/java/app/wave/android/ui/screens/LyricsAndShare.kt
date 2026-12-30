@@ -126,20 +126,20 @@ fun LyricsScreen(state: PlayerState, track: Track, art: Color, onClose: () -> Un
     LaunchedEffect(current) { if (current >= 0) list.animateScrollToItem((current - 1).coerceAtLeast(0)) }
     BackHandler(onBack = onClose)
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(art, Color.Black, .1f), lerp(art, Wave.Forest950, .55f))))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(art, Wave.Forest950, .82f), Wave.Forest950)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Close lyrics", tint = Color.White, modifier = Modifier.size(30.dp)) }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Close lyrics", tint = Wave.White, modifier = Modifier.size(30.dp)) }
                 Artwork(track.artwork_url, track.id, Modifier.size(44.dp), RoundedCornerShape(10.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(track.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist_name, color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text(track.title, color = Wave.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist_name, color = Wave.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
-                IconButton(onClick = onShare) { Icon(Icons.Rounded.IosShare, "Share", tint = Color.White) }
+                IconButton(onClick = onShare) { Icon(Icons.Rounded.IosShare, "Share", tint = Wave.White) }
             }
             if (lines.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("No lyrics for this song yet", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.titleMedium)
+                    Text("No lyrics for this song yet", color = Wave.White.copy(alpha = .7f), style = MaterialTheme.typography.titleMedium)
                 }
             } else {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 40.dp)) {
@@ -148,7 +148,7 @@ fun LyricsScreen(state: PlayerState, track: Track, art: Color, onClose: () -> Un
                         val active = i == current
                         Text(
                             lines[i].text,
-                            color = Color.White.copy(alpha = if (active) 1f else if (d == 1) .45f else .28f),
+                            color = Wave.White.copy(alpha = if (active) 1f else if (d == 1) .45f else .28f),
                             fontSize = if (active) 32.sp else 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(vertical = 10.dp)
                                 .blur(if (active || Build.VERSION.SDK_INT < 31) 0.dp else (1.5f * d.coerceAtMost(3)).dp)
@@ -156,12 +156,12 @@ fun LyricsScreen(state: PlayerState, track: Track, art: Color, onClose: () -> Un
                         )
                     }
                 }
-                if (!timed) Text("These lyrics aren't timed, so they scroll with the song's progress.", color = Color.White.copy(alpha = .5f),
+                if (!timed) Text("These lyrics aren't timed, so they scroll with the song's progress.", color = Wave.White.copy(alpha = .5f),
                     style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 28.dp))
             }
             // progress + controls
-            Box(Modifier.padding(horizontal = 28.dp, vertical = 12.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .2f))) {
-                Box(Modifier.fillMaxWidth(state.progress).height(3.dp).background(Color.White))
+            Box(Modifier.padding(horizontal = 28.dp, vertical = 12.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Wave.White.copy(alpha = .2f))) {
+                Box(Modifier.fillMaxWidth(state.progress).height(3.dp).background(Wave.Electric))
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 GlassKey(Icons.Rounded.SkipPrevious, "Previous", player::previous)
@@ -178,10 +178,10 @@ fun LyricsScreen(state: PlayerState, track: Track, art: Color, onClose: () -> Un
 private fun GlassKey(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, big: Boolean = false) {
     val s = if (big) 72.dp else 56.dp
     Box(
-        Modifier.size(s).clip(RoundedCornerShape(if (big) 24.dp else 20.dp)).background(Color.White.copy(alpha = if (big) .22f else .12f))
-            .border(1.dp, Color.White.copy(alpha = .22f), RoundedCornerShape(if (big) 24.dp else 20.dp)).clickable(onClick = onClick),
+        Modifier.size(s).clip(RoundedCornerShape(if (big) 24.dp else 20.dp)).background(if (big) Wave.Electric else Wave.Glass)
+            .border(1.dp, if (big) Wave.Electric else Wave.GlassBorder, RoundedCornerShape(if (big) 24.dp else 20.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(if (big) 36.dp else 28.dp)) }
+    ) { Icon(icon, label, tint = if (big) Wave.Ink else Wave.White, modifier = Modifier.size(if (big) 36.dp else 28.dp)) }
 }
 
 // ── share card ──────────────────────────────────────────────────────────
@@ -191,7 +191,7 @@ private fun shareLink(t: Track): String? = if (t.isExternal) t.external_url else
 @Composable
 private fun ShareCard(t: Track, art: Color) {
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(art, Wave.Forest900, .35f), Wave.Forest950)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(art, Wave.Forest900, .80f), Wave.Forest950)))
             .padding(22.dp),
     ) {
         // soft colour blob behind the title, like the reference card
@@ -208,12 +208,12 @@ private fun ShareCard(t: Track, art: Color) {
             Spacer(Modifier.height(14.dp))
             Text("LISTENING NOW ON WAVE", color = Wave.Electric, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             Spacer(Modifier.height(6.dp))
-            Text(t.title, color = Color.White, fontFamily = FontFamily.Serif, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(t.title, color = Wave.White, fontFamily = FontFamily.Serif, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            Text("— " + t.artist_name, color = Color.White.copy(alpha = .85f), fontFamily = FontFamily.Serif, fontSize = 17.sp, maxLines = 1)
-            if (t.source == "audius") Text("on Audius", color = Color.White.copy(alpha = .55f), fontSize = 12.sp)
+            Text("— " + t.artist_name, color = Wave.White.copy(alpha = .85f), fontFamily = FontFamily.Serif, fontSize = 17.sp, maxLines = 1)
+            if (t.source == "audius") Text("on Audius", color = Wave.White.copy(alpha = .55f), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text(shareLink(t)?.removePrefix("https://") ?: "Wave · Independent music", color = Color.White.copy(alpha = .6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shareLink(t)?.removePrefix("https://") ?: "Wave · Independent music", color = Wave.White.copy(alpha = .6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -231,7 +231,7 @@ fun ShareCardSheet(t: Track, art: Color, onDismiss: () -> Unit) {
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Wave.Forest950) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Share to your Story", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Share to your Story", color = Wave.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             Box(
                 Modifier.fillMaxWidth(.66f).aspectRatio(9f / 16f).clip(RoundedCornerShape(24.dp))

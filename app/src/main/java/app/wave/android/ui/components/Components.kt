@@ -140,23 +140,22 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), strong: Boolean = f
         .background(if (strong) Wave.GlassStrong else Wave.Glass)
         .border(1.dp, Wave.GlassBorder, shape)
 
-/** Floating frosted-glass surface (nav bar, mini-player): tinted translucent fill, top sheen, hairline edge. */
+/** Floating bar surface (nav bar, mini-player): solid white, one hairline border, one soft shadow. No gloss. */
 fun Modifier.frosted(shape: Shape): Modifier =
-    this.shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+    this.shadow(10.dp, shape, ambientColor = Color(0xFF1F4BFF).copy(alpha = .25f), spotColor = Color(0xFF0B0D14).copy(alpha = .18f))
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xE61C3227), Color(0xF00D1A13))))
-        .background(Brush.verticalGradient(0f to Color.White.copy(alpha = .07f), .5f to Color.Transparent))
-        .border(1.dp, Color.White.copy(alpha = .13f), shape)
+        .background(Color.White)
+        .border(1.dp, Wave.GlassBorder, shape)
 
 /** Deterministic gradient for items without artwork — never a grey box. */
 fun seedGradient(seed: String): Brush {
     val h = abs(seed.hashCode())
     val palettes = listOf(
-        listOf(Color(0xFF174A2E), Color(0xFF3DF27A)),
-        listOf(Color(0xFF0B2016), Color(0xFF2C7A4E)),
-        listOf(Color(0xFF1B3B2B), Color(0xFFB5F5C8)),
-        listOf(Color(0xFF102A1E), Color(0xFF7BD389)),
-        listOf(Color(0xFF0A1A12), Color(0xFF22C55E)),
+        listOf(Color(0xFF1236D6), Color(0xFF4C7BFF)),
+        listOf(Color(0xFF0B1A4A), Color(0xFF1F4BFF)),
+        listOf(Color(0xFF2B59FF), Color(0xFF9DB4FF)),
+        listOf(Color(0xFF0E2C8C), Color(0xFF5B8CFF)),
+        listOf(Color(0xFF16214F), Color(0xFF3F6BFF)),
     )
     val p = palettes[h % palettes.size]
     return Brush.linearGradient(p)
@@ -513,7 +512,7 @@ fun openExternal(context: Context, url: String) {
 fun openInTab(context: Context, url: String) {
     runCatching {
         CustomTabsIntent.Builder()
-            .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF0B2016.toInt()).build())
+            .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFFFFFFFF.toInt()).build())
             .setShowTitle(true)
             .build()
             .launchUrl(context, Uri.parse(url))

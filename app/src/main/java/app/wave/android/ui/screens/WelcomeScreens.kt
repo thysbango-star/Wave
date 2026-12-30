@@ -150,7 +150,7 @@ fun SignInWebScreen() {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         CookieManager.getInstance().setAcceptCookie(true)
-                        setBackgroundColor(0xFF0B2016.toInt())
+                        setBackgroundColor(0xFFFFFFFF.toInt())
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 val u = request.url

@@ -3,7 +3,7 @@ package app.wave.android.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -13,33 +13,34 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Wave palette — black & white logo, forest greens, one electric accent. */
+/**
+ * Wave palette: white surfaces, near-black type, one electric blue accent.
+ * Token names are kept from the first theme so every screen follows the switch:
+ * `White` is now the main text colour (ink), `Ink` is text on blue, `Forest*` are light surfaces.
+ * Surfaces are flat: one fill, one hairline border, no stacked gloss.
+ */
 object Wave {
-    val Black = Color(0xFF050806)
-    val Forest950 = Color(0xFF07140D)
-    val Forest900 = Color(0xFF0B2016)
-    val Forest800 = Color(0xFF10301F)
-    val Forest700 = Color(0xFF174A2E)
-    val Forest500 = Color(0xFF2C7A4E)
-    val Electric = Color(0xFF3DF27A)
-    val ElectricDeep = Color(0xFF22C55E)
-    val White = Color(0xFFF2F5F0)
-    val Muted = Color(0xFFA9B8AE)
-    val Faint = Color(0xFF6E8076)
-    val Ink = Color(0xFF111412)
-    val Danger = Color(0xFFFF6B6B)
-    val Warning = Color(0xFFFFC857)
+    val Black = Color(0xFFFFFFFF)          // page edge / scrim end (now white)
+    val Forest950 = Color(0xFFFFFFFF)      // page background
+    val Forest900 = Color(0xFFFFFFFF)      // sheets, dialogs
+    val Forest800 = Color(0xFFF4F6FB)      // soft section fill
+    val Forest700 = Color(0xFFE9EEF8)      // card fill
+    val Forest500 = Color(0xFFB9C6E4)      // quiet blue-grey
+    val Electric = Color(0xFF1F4BFF)       // electric blue accent
+    val ElectricDeep = Color(0xFF1236D6)
+    val White = Color(0xFF0B0D14)          // main text (ink)
+    val Muted = Color(0xFF5A6275)
+    val Faint = Color(0xFF9AA1B2)
+    val Ink = Color(0xFFFFFFFF)            // text on blue / on ink
+    val OnArt = Color(0xFFFFFFFF)          // text over photos
+    val Danger = Color(0xFFE5484D)
+    val Warning = Color(0xFFB7791F)
 
-    val Glass = Color.White.copy(alpha = 0.07f)
-    val GlassStrong = Color.White.copy(alpha = 0.12f)
-    val GlassBorder = Color.White.copy(alpha = 0.10f)
+    val Glass = Color(0xFFF3F5FA)          // flat chip / control fill
+    val GlassStrong = Color(0xFFE7EBF4)
+    val GlassBorder = Color(0xFFE2E6EF)
 
-    val background = Brush.verticalGradient(
-        0f to Forest800,
-        0.35f to Forest900,
-        0.75f to Forest950,
-        1f to Black,
-    )
+    val background = Brush.verticalGradient(listOf(Color.White, Color.White))
 }
 
 fun Modifier.waveBackground(): Modifier = this.background(Wave.background)
@@ -63,7 +64,7 @@ private val WaveTypography = Typography(
     labelSmall = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.4.sp),
 )
 
-private val WaveColors = darkColorScheme(
+private val WaveColors = lightColorScheme(
     primary = Wave.Electric,
     onPrimary = Wave.Ink,
     primaryContainer = Wave.Forest700,

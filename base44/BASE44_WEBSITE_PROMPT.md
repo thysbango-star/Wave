@@ -49,27 +49,30 @@ adminCreateApkRelease, adminPublishApk, adminUnpublishApk`.
 
 ## Design: match the Wave Android app
 
-- Palette: near-black `#050806`, forest greens `#07140D` `#0B2016` `#10301F` `#174A2E`,
-  electric green accent `#3DF27A`, white text, muted text `#A9B8AE`. The logo is
-  black and white, with white pills on dark backgrounds.
+- Palette: white background `#FFFFFF`, soft section fill `#F4F6FB`, card fill `#E9EEF8`,
+  hairline borders `#E2E6EF`, near-black text `#0B0D14`, muted text `#5A6275`, and one
+  electric blue accent `#1F4BFF` (pressed `#1236D6`). Text on blue is white.
 - The logo is four rounded pills of different heights spelling **W A V E**, followed by a dot.
-  Recreate it in SVG: pill heights in the ratio W 1.73, A 1.0 (a circle), V 2.81 and E 3.62,
-  each pill one unit wide, gaps of 0.1 units, and a dot of radius 0.25 units.
-- Background: a soft vertical gradient from forest `#10301F` down to near-black. On album,
-  playlist and player screens, tint the gradient from the artwork's dominant colour.
-- Use rounded cards (radius 20–28px), subtle glass panels (white at 6–10% with backdrop blur),
-  and large artwork. Track rows are rounded glass strips. The currently playing row is
-  highlighted in electric green, with animated equaliser bars styled like the logo pills.
-- Add a persistent glass mini-player that floats above the content, with artwork, title, artist
-  and a thin progress line. It expands into a full-screen player with an artwork gradient
-  background, a large rounded artwork with a glass border, a like button, a slider with
-  elapsed and remaining time, shuffle, previous, a glass play/pause circle, next and repeat,
-  plus share, queue and a lyrics card.
+  Draw the pills in near-black on white with a blue dot. Recreate it in SVG: pill heights in
+  the ratio W 1.73, A 1.0 (a circle), V 2.81 and E 3.62, each pill one unit wide, gaps of
+  0.1 units, and a dot of radius 0.25 units.
+- Background: plain white. On the player and lyrics screens, use a very light tint of the
+  artwork's dominant colour at the top that fades to white.
+- Keep surfaces flat: one solid fill and one 1px hairline border per surface, with at most one
+  soft shadow on floating bars. No glassmorphism, no backdrop blur, no gloss highlights, and
+  never a translucent panel on top of another translucent panel.
+- Use rounded cards (radius 20–28px) and large artwork. The currently playing row is
+  highlighted in electric blue, with animated equaliser bars styled like the logo pills.
+- Add a persistent white mini-player that floats above the content, with artwork, title,
+  artist, a blue play button and a thin blue progress line. It expands into a full-screen
+  player with a large rounded artwork, a like button, a blue slider with elapsed and remaining
+  time, shuffle, previous, a solid blue play/pause circle, next and repeat, plus share, queue
+  and a lyrics card.
 - Desktop: a left sidebar with Home, Search, Library, Studio and Admin, and the player bar at
   the bottom. Mobile: a bottom navigation bar with Home, Search, Library and Profile, and the
   mini-player above it. Mobile, and iPhone Safari in particular, must be excellent.
 - Do not copy Spotify's interface. Wave's identity comes from the pill and wave motifs and the
-  forest palette.
+  white and electric blue palette.
 
 ## Pages (keep these exact page names, because the app's share links use them)
 

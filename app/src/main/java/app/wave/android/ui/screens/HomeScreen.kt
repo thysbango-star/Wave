@@ -285,8 +285,8 @@ private fun HeroCard(t: Track, onPlay: () -> Unit) {
         Artwork(t.artwork_url, t.id, Modifier.fillMaxSize(), RoundedCornerShape(28.dp))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
         Column(Modifier.align(Alignment.BottomStart).padding(18.dp).padding(end = 64.dp)) {
-            Text(t.title, color = Wave.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(t.artist_name, color = Wave.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            Text(t.title, color = Wave.OnArt, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.artist_name, color = Wave.OnArt.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
         }
         Box(
             Modifier.align(Alignment.BottomEnd).padding(16.dp).size(52.dp).clip(CircleShape).background(Wave.Electric).clickable(onClick = onPlay),
@@ -352,8 +352,8 @@ private fun QuickTile(q: Quick, modifier: Modifier) {
                 Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(24.dp))
             }
         } else if (q.liked) {
-            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Wave.Forest500, Wave.Electric))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Favorite, null, tint = Wave.White, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Wave.Electric, Wave.Electric))), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Favorite, null, tint = Wave.Ink, modifier = Modifier.size(24.dp))
             }
         } else {
             Artwork(q.art, q.seed, Modifier.size(58.dp), RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
@@ -369,13 +369,13 @@ private fun QuickTile(q: Quick, modifier: Modifier) {
 fun Segmented(options: List<String>, selected: String, onSelect: (String) -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp))
-            .background(Color.Black.copy(alpha = .35f)).border(1.dp, Wave.GlassBorder, RoundedCornerShape(27.dp)).padding(5.dp),
+            .background(Wave.Glass).border(1.dp, Wave.GlassBorder, RoundedCornerShape(27.dp)).padding(5.dp),
     ) {
         options.forEach { o ->
             val on = o == selected
             Box(
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp))
-                    .background(if (on) Brush.horizontalGradient(listOf(Wave.ElectricDeep, Wave.Electric)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                    .background(if (on) Brush.horizontalGradient(listOf(Wave.Electric, Wave.Electric)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
                     .clickable { onSelect(o) },
                 contentAlignment = Alignment.Center,
             ) { Text(o, color = if (on) Wave.Ink else Wave.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }

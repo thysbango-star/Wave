@@ -110,7 +110,10 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         handleIntent(intent)
         setContent { WaveTheme { WaveRoot() } }
     }
@@ -317,14 +320,14 @@ private fun BottomBar(route: String?, navController: NavHostController) {
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(if (selected) Color.White.copy(alpha = .12f) else Color.Transparent)
+                    .background(if (selected) Wave.Electric.copy(alpha = .10f) else Color.Transparent)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { navController.switchTab(tab.route) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(tab.icon, tab.label, tint = if (selected) Wave.White else Wave.Muted, modifier = Modifier.size(24.dp))
+                Icon(tab.icon, tab.label, tint = if (selected) Wave.Electric else Wave.Muted, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.height(2.dp))
-                Text(tab.label, color = if (selected) Wave.White else Wave.Muted, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                Text(tab.label, color = if (selected) Wave.Electric else Wave.Muted, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }
