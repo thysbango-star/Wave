@@ -4,7 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import app.wave.android.BuildConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -16,6 +20,9 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
@@ -65,7 +72,7 @@ class SpotifyException(val status: Int, message: String) : Exception(message)
  * 3. The code is exchanged at /api/token (with code_verifier) for an access
  *    token (1 h) + refresh token; accessToken() refreshes automatically.
  */
-class Spotify(context: Context) {
+class Spotify(context: Context, private val scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences("wave_spotify", Context.MODE_PRIVATE)
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true; isLenient = true }
@@ -78,16 +85,73 @@ class Spotify(context: Context) {
     private val _connected = MutableStateFlow(prefs.getString(K_REFRESH, null) != null)
     val connected: StateFlow<Boolean> = _connected
 
+    /** Redirects waiting to be exchanged (from the loopback listener or a wave-spotify-login:// link). */
+    val incoming = MutableStateFlow<Uri?>(null)
+
+    private val isLoopback get() = redirectUri.startsWith("http://127.0.0.1")
+    private var listener: Job? = null
+    private var socket: ServerSocket? = null
+
+    /**
+     * Loopback redirect (RFC 8252): while the user signs in, listen on 127.0.0.1 on
+     * this phone. Spotify's redirect lands here; we answer with a small page that
+     * sends the browser back to Wave, and hand the code to [incoming].
+     * Returns the exact redirect_uri to use (the registered port, or a free one —
+     * Spotify accepts any port for loopback + PKCE as long as the path matches).
+     */
+    private fun startLoopback(): String {
+        stopLoopback()
+        val base = Uri.parse(redirectUri)
+        val path = base.path ?: "/callback"
+        val wanted = if (base.port > 0) base.port else 0
+        val server = runCatching { ServerSocket(wanted, 1, InetAddress.getByName("127.0.0.1")) }
+            .getOrElse { ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")) }
+        server.soTimeout = 10 * 60 * 1000 // give up after 10 minutes
+        socket = server
+        val redirect = "http://127.0.0.1:${server.localPort}$path"
+        listener = scope.launch(Dispatchers.IO) {
+            try {
+                while (true) {
+                    val client = server.accept()
+                    client.use { c ->
+                        val line = c.getInputStream().bufferedReader().readLine().orEmpty() // GET /callback?code=…&state=… HTTP/1.1
+                        val target = line.split(' ').getOrNull(1).orEmpty()
+                        val ours = target.startsWith(path)
+                        val html = if (ours) DONE_PAGE else "<html><body>Not found</body></html>"
+                        val bytes = html.toByteArray()
+                        c.getOutputStream().apply {
+                            write(("HTTP/1.1 ${if (ours) "200 OK" else "404 Not Found"}\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                                "Content-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n").toByteArray())
+                            write(bytes); flush()
+                        }
+                        if (ours) { incoming.value = Uri.parse("http://127.0.0.1$target"); return@launch }
+                    }
+                }
+            } catch (e: SocketTimeoutException) {
+            } catch (e: Exception) {
+            } finally {
+                runCatching { server.close() }
+            }
+        }
+        return redirect
+    }
+
+    private fun stopLoopback() {
+        listener?.cancel(); listener = null
+        runCatching { socket?.close() }; socket = null
+    }
+
     // ── step 3 + 4: PKCE verifier/challenge and the authorize URL ─────────
     fun beginLogin(): Uri {
         val verifier = randomUrlSafe(64)          // 86 chars, within the 43–128 limit
         val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
         val state = randomUrlSafe(16)
-        prefs.edit().putString(K_VERIFIER, verifier).putString(K_STATE, state).apply()
+        val redirect = if (isLoopback) startLoopback() else redirectUri
+        prefs.edit().putString(K_VERIFIER, verifier).putString(K_STATE, state).putString(K_REDIRECT, redirect).apply()
         return Uri.parse(AUTHORIZE).buildUpon()
             .appendQueryParameter("client_id", clientId)
             .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("redirect_uri", redirectUri)
+            .appendQueryParameter("redirect_uri", redirect)
             .appendQueryParameter("state", state)
             .appendQueryParameter("scope", SCOPES)
             .appendQueryParameter("code_challenge_method", "S256")
@@ -99,6 +163,9 @@ class Spotify(context: Context) {
     fun isCallback(uri: Uri): Boolean = uri.scheme == CALLBACK_SCHEME ||
         (redirectUri.startsWith("https://") && uri.toString().startsWith(redirectUri.substringBefore('?')))
 
+    /** wave://spotify-done — the loopback page's "back to Wave" link; nothing to do but show the app. */
+    fun isReturnLink(uri: Uri): Boolean = uri.scheme == "wave" && uri.host == "spotify-done"
+
     // ── step 5: exchange the code for tokens ──────────────────────────────
     suspend fun handleCallback(uri: Uri): Result<Unit> = runCatching {
         uri.getQueryParameter("error")?.let { err ->
@@ -109,16 +176,18 @@ class Spotify(context: Context) {
         val expected = prefs.getString(K_STATE, null)
         val verifier = prefs.getString(K_VERIFIER, null)
         if (expected == null || verifier == null || state != expected) throw SpotifyException(0, "That sign-in link is out of date. Please connect again.")
+        val usedRedirect = prefs.getString(K_REDIRECT, null) ?: redirectUri
         val token = tokenRequest(
             FormBody.Builder()
                 .add("grant_type", "authorization_code")
                 .add("code", code)
-                .add("redirect_uri", redirectUri)
+                .add("redirect_uri", usedRedirect)
                 .add("client_id", clientId)
                 .add("code_verifier", verifier)
                 .build(),
         )
-        prefs.edit().remove(K_VERIFIER).remove(K_STATE).apply()
+        prefs.edit().remove(K_VERIFIER).remove(K_STATE).remove(K_REDIRECT).apply()
+        stopLoopback()
         save(token)
     }
 
@@ -148,6 +217,8 @@ class Spotify(context: Context) {
     }
 
     fun disconnect() {
+        stopLoopback()
+        synchronized(cache) { cache.clear() }
         prefs.edit().clear().apply()
         _connected.value = false
     }
@@ -165,22 +236,44 @@ class Spotify(context: Context) {
     }
 
     // ── Web API calls ─────────────────────────────────────────────────────
-    private suspend fun get(path: String, params: Map<String, String> = emptyMap(), retried: Boolean = false): String {
-        val token = accessToken()
+    @Volatile private var quotaExceededUntil = 0L
+    private val cache = object : LinkedHashMap<String, Pair<Long, String>>(32, .75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, String>>?) = size > 40
+    }
+
+    private suspend fun get(path: String, params: Map<String, String> = emptyMap(), attempt: Int = 0, refreshed: Boolean = false): String {
+        if (System.currentTimeMillis() < quotaExceededUntil)
+            throw SpotifyException(429, "Wave has used its Spotify quota for now. Spotify features will come back later.")
         val url = (API + path).toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
-        val (code, body) = withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).header("Authorization", "Bearer $token").build()).execute().use { it.code to it.body?.string().orEmpty() }
+        // Short cache to stay within Spotify's quotas (no long-term storage of Spotify content).
+        synchronized(cache) { cache[url.toString()]?.let { (at, body) -> if (System.currentTimeMillis() - at < 60_000) return body } }
+        val token = accessToken()
+        val resp = withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).header("Authorization", "Bearer $token").build()).execute().use {
+                Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After"))
+            }
         }
-        if (code == 401 && !retried) { accessToken(forceRefresh = true); return get(path, params, true) }
-        if (code !in 200..299) {
-            val msg = runCatching { json.decodeFromString(SpError.serializer(), body).error?.message }.getOrNull()
-            throw SpotifyException(code, when (code) {
-                403 -> "Spotify refused access. While Wave's Spotify app is on Spotify's Personal tier, only accounts added to its allow-list can connect."
-                429 -> "Spotify is rate-limiting requests right now. Try again in a minute."
-                else -> msg ?: "Spotify request failed ($code)."
-            })
+        val (code, body, retryAfter) = resp
+        if (code in 200..299) { synchronized(cache) { cache[url.toString()] = System.currentTimeMillis() to body }; return body }
+        if (code == 401 && !refreshed) { accessToken(forceRefresh = true); return get(path, params, attempt, true) }
+        if (code == 429) {
+            if (body.contains("QUOTA_EXCEEDED")) {
+                quotaExceededUntil = System.currentTimeMillis() + 60 * 60 * 1000 // stop calling; don't auto-retry
+                throw SpotifyException(429, "Wave has used its Spotify quota for now. Spotify features will come back later.")
+            }
+            val wait = (retryAfter?.toLongOrNull() ?: 2L).coerceIn(1, 15)
+            if (attempt < 3) { delay(wait * 1000); return get(path, params, attempt + 1, refreshed) }
+            throw SpotifyException(429, "Spotify is busy right now. Try again in a minute.")
         }
-        return body
+        val msg = runCatching { json.decodeFromString(SpError.serializer(), body).error?.message }.getOrNull()
+        throw SpotifyException(code, when (code) {
+            401 -> "Your Spotify connection expired. Please connect again."
+            403 -> "Spotify refused access. Usually this means your Spotify account isn't on the app's User Management list, " +
+                "the app owner's Premium has lapsed, or a permission is missing. Reconnecting can fix the last one."
+            404 -> "That isn't available on Spotify."
+            in 500..599 -> "Spotify is having trouble right now. Try again shortly."
+            else -> msg ?: "Spotify request failed ($code)."
+        })
     }
 
     suspend fun me(): SpUser = json.decodeFromString(SpUser.serializer(), get("/me"))
@@ -207,8 +300,13 @@ class Spotify(context: Context) {
         private const val AUTHORIZE = "https://accounts.spotify.com/authorize"
         private const val TOKEN = "https://accounts.spotify.com/api/token"
         private const val API = "https://api.spotify.com/v1"
+        private val DONE_PAGE = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wave · Spotify</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B2016;color:#F2F5F0;font:16px system-ui,sans-serif;text-align:center}
+a{display:inline-block;margin-top:18px;padding:14px 26px;border-radius:99px;background:#3DF27A;color:#0B0F0C;font-weight:700;text-decoration:none}</style></head>
+<body><div><h2>Spotify connected</h2><p>You can go back to Wave now.</p><a href="wave://spotify-done">Back to Wave</a></div>
+<script>setTimeout(function(){location.href='wave://spotify-done'},300)</script></body></html>"""
         private const val SCOPES = "user-read-private user-library-read playlist-read-private playlist-read-collaborative"
-        private const val K_VERIFIER = "code_verifier"; private const val K_STATE = "state"
+        private const val K_VERIFIER = "code_verifier"; private const val K_STATE = "state"; private const val K_REDIRECT = "redirect_used"
         private const val K_ACCESS = "access_token"; private const val K_REFRESH = "refresh_token"; private const val K_EXPIRES = "expires_at"
     }
 }

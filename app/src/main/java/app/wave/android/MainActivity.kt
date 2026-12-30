@@ -118,7 +118,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val data: Uri = intent?.data ?: return
-        if (WaveApp.instance.spotify.isCallback(data)) { pendingSpotify.value = data; return }
+        val sp = WaveApp.instance.spotify
+        if (sp.isReturnLink(data)) return
+        if (sp.isCallback(data)) { sp.incoming.value = data; return }
         if (data.scheme == "wave" && data.host == "auth") {
             val token = data.getQueryParameter("token") ?: data.getQueryParameter("access_token")
             if (!token.isNullOrBlank()) pendingToken.value = token
@@ -128,8 +130,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Token handed back by the website's AppAuth page via wave://auth?token=… */
         val pendingToken = MutableStateFlow<String?>(null)
-        /** Spotify PKCE redirect (wave-spotify-login://callback?code=…&state=…) */
-        val pendingSpotify = MutableStateFlow<Uri?>(null)
     }
 }
 
@@ -176,10 +176,10 @@ fun WaveRoot() {
     }
 
     // Spotify PKCE callback → exchange the code for tokens
-    val spCallback by MainActivity.pendingSpotify.collectAsState()
+    val spCallback by app.spotify.incoming.collectAsState()
     LaunchedEffect(spCallback) {
         val uri = spCallback ?: return@LaunchedEffect
-        MainActivity.pendingSpotify.value = null
+        app.spotify.incoming.value = null
         app.spotify.handleCallback(uri)
             .onSuccess { if (route != "spotify") navController.navigate("spotify"); snackbar.showSnackbar("Spotify connected") }
             .onFailure { snackbar.showSnackbar(it.message ?: "Spotify connection failed.") }

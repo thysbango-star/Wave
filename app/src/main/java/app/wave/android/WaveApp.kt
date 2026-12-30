@@ -35,7 +35,7 @@ class WaveApp : Application(), ImageLoaderFactory {
         api = WaveApi(session)
         player = PlayerController(this, api, appScope)
         account = Account(api, session, appScope)
-        spotify = Spotify(this)
+        spotify = Spotify(this, appScope)
         account.refresh()
     }
 

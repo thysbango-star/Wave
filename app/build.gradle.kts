@@ -35,7 +35,7 @@ android {
         buildConfigField("String", "WAVE_FUNCTIONS_URL", quoted(cfg("WAVE_FUNCTIONS_URL").trimEnd('/')))
         // Spotify (Authorization Code + PKCE — no client secret in the app)
         buildConfigField("String", "SPOTIFY_CLIENT_ID", quoted(cfg("SPOTIFY_CLIENT_ID")))
-        buildConfigField("String", "SPOTIFY_REDIRECT_URI", quoted(cfg("SPOTIFY_REDIRECT_URI", "wave-spotify-login://callback")))
+        buildConfigField("String", "SPOTIFY_REDIRECT_URI", quoted(cfg("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:43823/callback")))
     }
 
     signingConfigs {

@@ -11,15 +11,18 @@ Wave's own player.
 1. Go to <https://developer.spotify.com/dashboard>, log in, and click **Create app**.
 2. Name it "Wave" and give it a short description. Tick **Web API** and, for the Android
    app, also **Android**. The Android package is `app.wave.android`.
-3. Add both **Redirect URIs** exactly as written. They must match character for character:
+3. Add the **Redirect URI** exactly as written:
 
    | Client | Redirect URI |
    |---|---|
-   | Android app | `wave-spotify-login://callback` |
-   | Website (Base44) | `https://YOUR-WAVE-SITE/SpotifyCallback` |
+   | Android app | `http://127.0.0.1:43823/callback` |
+   | Website (Base44, later) | `https://YOUR-WAVE-SITE/SpotifyCallback` |
 
-   Custom schemes are allowed for mobile apps. Plain `http://` and `localhost` aren't. For
-   local web testing, use `http://127.0.0.1:PORT/SpotifyCallback`.
+   Spotify requires HTTPS redirects, except loopback addresses (`http://127.0.0.1:PORT/…`).
+   `localhost`, wildcards and custom `app://` schemes aren't allowed. The Android app uses
+   the loopback form. While you sign in, Wave listens on 127.0.0.1 on your own phone, takes
+   the code from Spotify, and the page sends you back to the app. With PKCE, Spotify accepts
+   any port for a loopback URI as long as the path (`/callback`) matches.
 4. Save, then copy the **Client ID**. You don't need the Client Secret.
 
 ## 2. Plug in the Client ID
@@ -57,10 +60,9 @@ Branding: Spotify content in Wave is labelled "Spotify" and always links back to
 Spotify's design guidelines ask. Before a public launch, swap the text badge for Spotify's
 official logo assets from <https://developer.spotify.com/documentation/design>.
 
-## If Spotify rejects the custom scheme
+## Optional: HTTPS redirect through the website
 
-Some developers have hit "INVALID_CLIENT: Insecure redirect URI" with custom schemes. If that
-happens, use an HTTPS bounce through the website:
+Once the Wave website exists, you can use an HTTPS bounce instead of loopback:
 
 1. Register `https://YOUR-WAVE-SITE/SpotifyAppCallback` in the Spotify dashboard.
 2. Set the GitHub secret `SPOTIFY_REDIRECT_URI` to that same URL and rebuild.
@@ -78,11 +80,18 @@ happens, use an HTTPS bounce through the website:
    then opens `accounts.spotify.com/authorize` in a Chrome Custom Tab. The scopes requested
    are `user-read-private user-library-read playlist-read-private
    playlist-read-collaborative`.
-2. Spotify redirects to `wave-spotify-login://callback?code=…&state=…`, which opens Wave.
+2. Spotify redirects to `http://127.0.0.1:<port>/callback?code=…&state=…`. Wave's
+   short-lived listener on the phone receives it, shows a "Spotify connected" page, and
+   links back to the app with `wave://spotify-done`.
 3. Wave checks that `state` matches, then sends a form-encoded POST to `/api/token` with
    `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and
    `code_verifier`.
-4. The access token (1 hour) and refresh token are stored. Wave refreshes automatically with
-   `grant_type=refresh_token`, and retries once after a 401.
-5. The calls Wave makes are `GET /me`, `GET /search` (limit 10), `GET /me/tracks`,
+4. The access token (1 hour) and refresh token are stored in the app's private storage. Wave
+   refreshes automatically with `grant_type=refresh_token` and retries once after a 401.
+   If the refresh fails, it asks you to connect again.
+5. **Rate limits:** if Spotify returns 429 with reason `QUOTA_EXCEEDED`, Wave stops calling
+   Spotify for an hour and never retries automatically. Any other 429 waits for the
+   `Retry-After` time and retries up to three times. Responses are cached for 60 seconds
+   to stay within quota.
+6. The calls Wave makes are `GET /me`, `GET /search` (limit 10), `GET /me/tracks`,
    `GET /me/playlists` and `GET /playlists/{id}/items`.
