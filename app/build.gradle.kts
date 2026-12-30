@@ -34,7 +34,8 @@ android {
         buildConfigField("String", "WAVE_SITE_URL", quoted(cfg("WAVE_SITE_URL").trimEnd('/')))
         buildConfigField("String", "WAVE_FUNCTIONS_URL", quoted(cfg("WAVE_FUNCTIONS_URL").trimEnd('/')))
         // Spotify (Authorization Code + PKCE — no client secret in the app)
-        buildConfigField("String", "SPOTIFY_CLIENT_ID", quoted(cfg("SPOTIFY_CLIENT_ID")))
+        // Public Client ID of the "Wave" Spotify app (PKCE — not a secret). Override with the SPOTIFY_CLIENT_ID secret.
+        buildConfigField("String", "SPOTIFY_CLIENT_ID", quoted(cfg("SPOTIFY_CLIENT_ID", "31c613f522094569ad36517169173603")))
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quoted(cfg("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:43823/callback")))
     }
 
