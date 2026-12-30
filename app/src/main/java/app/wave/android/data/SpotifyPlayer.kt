@@ -3,6 +3,7 @@ package app.wave.android.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.KeyEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -91,7 +92,7 @@ class SpotifyPlayer(private val context: Context, private val sp: Spotify, priva
     fun play(tracks: List<SpTrack>, index: Int, contextUri: String? = null) {
         val target = tracks.getOrNull(index) ?: return
         val targetUri = target.uri ?: return
-        if (!sp.canControl) { _messages.tryEmit("Reconnect Spotify once to let Wave play your music (Profile → Spotify)."); openInSpotify(target); return }
+        if (!sp.canControl) { _messages.tryEmit("Sign in with Spotify again once so Wave can play your music (Profile → Sign out, then Continue with Spotify)."); return }
         val wholeContext = contextUri != null && targetUri == contextUri
         onStart()
         startedHere = true
@@ -108,23 +109,44 @@ class SpotifyPlayer(private val context: Context, private val sp: Spotify, priva
                 go(null)
             } catch (e: SpotifyException) {
                 if (e.reason == "NO_ACTIVE_DEVICE") {
-                    val devices = runCatching { sp.devices() }.getOrDefault(emptyList()).filter { !it.is_restricted && it.id != null }
-                    val pick = devices.firstOrNull { it.type.equals("Smartphone", true) } ?: devices.firstOrNull()
-                    if (pick != null) runCatching { go(pick.id) }.onFailure { fail(it, target) }
+                    // Spotify isn't running: wake it quietly in the background (like a headphone play button),
+                    // wait for this phone to show up as a Spotify device, then send the song to it. Wave stays on screen.
+                    val device = phoneDevice() ?: wakeSpotify()
+                    if (device != null) runCatching { go(device) }.onFailure { fail(it) }
                     else {
-                        _messages.tryEmit("Starting Spotify… come back to Wave to control it.")
-                        openInSpotify(if (wholeContext) SpTrack(uri = contextUri) else target)
+                        _messages.tryEmit("Couldn't reach the Spotify app. Is it installed and signed in? Opening it once usually fixes this.")
+                        _state.value = _state.value.copy(playing = false)
                     }
-                } else fail(e, target)
+                } else fail(e)
             }
             delay(1200); holdUntil = 0; refresh()
         }
     }
 
-    private fun fail(e: Throwable, t: SpTrack) {
+    private fun fail(e: Throwable) {
         _messages.tryEmit(e.message ?: "Spotify couldn't play that.")
-        if ((e as? SpotifyException)?.status == 403) openInSpotify(t)
         _state.value = _state.value.copy(playing = false)
+    }
+
+    private suspend fun phoneDevice(): String? =
+        runCatching { sp.devices() }.getOrDefault(emptyList())
+            .filter { !it.is_restricted && it.id != null }
+            .let { d -> (d.firstOrNull { it.type.equals("Smartphone", true) } ?: d.firstOrNull())?.id }
+
+    /** Start the Spotify app's player without opening it, then wait up to ~8 s for it to register as a device. */
+    private suspend fun wakeSpotify(): String? {
+        for (pkg in SPOTIFY_PACKAGES) {
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                val i = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
+                runCatching { context.sendBroadcast(i) }
+            }
+        }
+        repeat(16) {
+            delay(500)
+            phoneDevice()?.let { return it }
+        }
+        return null
     }
 
     private fun command(optimistic: (UiState) -> UiState, call: suspend () -> Unit) {
@@ -168,5 +190,9 @@ class SpotifyPlayer(private val context: Context, private val sp: Spotify, priva
         runCatching { context.startActivity(i) }.onFailure {
             t.external_urls.spotify?.let { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
+    }
+
+    private companion object {
+        val SPOTIFY_PACKAGES = listOf("com.spotify.music", "com.spotify.lite")
     }
 }
