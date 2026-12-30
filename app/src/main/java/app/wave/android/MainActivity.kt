@@ -174,7 +174,7 @@ fun WaveRoot() {
 
     var showIntro by rememberSaveable { mutableStateOf(true) }
     var revealed by rememberSaveable { mutableStateOf(false) }
-    var showWelcome by rememberSaveable { mutableStateOf(!app.session.seenWelcome && !app.account.signedIn) }
+    var showWelcome by rememberSaveable { mutableStateOf(!app.session.seenWelcome && !app.account.signedIn && !app.spotify.connected.value) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<Track?>(null) }
 
@@ -200,7 +200,12 @@ fun WaveRoot() {
         val uri = spCallback ?: return@LaunchedEffect
         app.spotify.incoming.value = null
         app.spotify.handleCallback(uri)
-            .onSuccess { if (route != "spotify") navController.navigate("spotify"); snackbar.showSnackbar("Spotify connected") }
+            .onSuccess {
+                app.session.seenWelcome = true
+                showWelcome = false
+                navController.switchTab("home")
+                snackbar.showSnackbar(if (app.api.isConfigured) "Spotify connected" else "Signed in with Spotify")
+            }
             .onFailure { snackbar.showSnackbar(it.message ?: "Spotify connection failed.") }
     }
 
@@ -234,8 +239,14 @@ fun WaveRoot() {
 
     val signIn: () -> Unit = {
         val site = BuildConfig.WAVE_SITE_URL
-        if (site.isBlank()) scope.launch { snackbar.showSnackbar("Sign-in isn't configured in this build (WAVE_SITE_URL missing).") }
-        else openInTab(context, "$site/AppAuth")
+        if (!app.api.isConfigured || site.isBlank()) {
+            // Wave accounts live on the website, which isn't live yet: until then your Spotify account is your login.
+            when {
+                app.spotify.connected.value -> { showWelcome = false; navController.switchTab("profile") }
+                app.spotify.isConfigured -> openInTab(context, app.spotify.beginLogin().toString())
+                else -> scope.launch { snackbar.showSnackbar("Sign-in isn't set up in this build yet.") }
+            }
+        } else openInTab(context, "$site/AppAuth")
     }
     val nav = remember(navController) {
         Nav(

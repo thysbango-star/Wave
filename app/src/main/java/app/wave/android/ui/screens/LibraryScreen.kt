@@ -99,6 +99,11 @@ fun LibraryScreen(bottomPadding: Dp) {
             item { DeviceMusic() }
             return@LazyColumn
         }
+        if (!signedIn && !app.api.isConfigured) {
+            // No Wave account yet: your library is your Spotify library.
+            item { SpotifyHomeSection() }
+            return@LazyColumn
+        }
         if (!signedIn) {
             item {
                 EmptyState("Your music, everywhere", "Sign in to keep playlists, liked songs and followed artists in sync between the Wave app and the website.", action = "Sign in", onAction = nav.signIn)

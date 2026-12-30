@@ -95,9 +95,14 @@ fun WelcomeScreen(onSignIn: () -> Unit, onBrowse: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text("Discover new musicians, build playlists and listen anywhere — in this app or on the web.", color = Wave.Muted, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(28.dp))
-            PillButton("Create a free account", onSignIn, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            PillButton("Log in", onSignIn, Modifier.fillMaxWidth(), primary = false)
+            if (WaveApp.instance.api.isConfigured) {
+                PillButton("Create a free account", onSignIn, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                PillButton("Log in", onSignIn, Modifier.fillMaxWidth(), primary = false)
+            } else {
+                // Until Wave's website is live, Spotify is the login.
+                PillButton("Continue with Spotify", onSignIn, Modifier.fillMaxWidth())
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 "Browse first",

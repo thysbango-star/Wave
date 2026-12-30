@@ -95,7 +95,9 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
         androidx.compose.runtime.LaunchedEffect(feed.state) { refreshing = false }
         // Home always renders: Audius + listening history work even when Wave's own catalogue can't load.
         val failed = (feed.state as? Load.Failed)?.message
-        HomeContent(feed.value ?: HomeFeed(), me?.display_name, bottomPadding, loaded = feed.value != null, catalogueError = failed)
+        val spConnected by app.spotify.connected.collectAsState()
+        val spName = rememberLoad("sp-name", spConnected) { if (spConnected) runCatching { app.spotify.me().display_name }.getOrNull() else null }
+        HomeContent(feed.value ?: HomeFeed(), me?.display_name ?: spName.value, bottomPadding, loaded = feed.value != null, catalogueError = failed)
     }
 }
 

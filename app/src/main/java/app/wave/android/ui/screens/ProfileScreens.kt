@@ -70,6 +70,7 @@ import app.wave.android.ui.components.Artwork
 import app.wave.android.ui.components.LocalNav
 import app.wave.android.ui.components.MusicianBadge
 import app.wave.android.ui.components.PillButton
+import app.wave.android.ui.components.rememberLoad
 import app.wave.android.ui.components.WaveMark
 import app.wave.android.ui.components.formatCount
 import app.wave.android.ui.components.glass
@@ -114,6 +115,11 @@ fun ProfileScreen(bottomPadding: Dp) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding)) {
         val m = me
+        if (m == null && !app.api.isConfigured) {
+            SpotifyAccount()
+            AboutFooter()
+            return@Column
+        }
         if (m == null) {
             Column(Modifier.statusBarsPadding().padding(24.dp)) {
                 Spacer(Modifier.height(24.dp))
@@ -363,4 +369,39 @@ fun ApplyMusicianScreen() {
             Spacer(Modifier.height(40.dp))
         }
     }
+}
+
+/** Until Wave's website is live, your Spotify account is your Wave login. */
+@Composable
+private fun SpotifyAccount() {
+    val app = WaveApp.instance
+    val sp = app.spotify
+    val nav = LocalNav.current
+    val connected by sp.connected.collectAsState()
+    val user = rememberLoad("sp-account", connected) { if (connected) runCatching { sp.me() }.getOrNull() else null }
+    Column(Modifier.statusBarsPadding().padding(24.dp)) {
+        Spacer(Modifier.height(16.dp))
+        if (!connected) {
+            WaveMark(unit = 22.dp)
+            Spacer(Modifier.height(28.dp))
+            Text("Sign in with Spotify", color = Wave.White, style = MaterialTheme.typography.displayMedium)
+            Spacer(Modifier.height(10.dp))
+            Text("Use your Spotify account to sign in to Wave and play your Spotify music here.", color = Wave.Muted, style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(28.dp))
+            PillButton("Continue with Spotify", nav.signIn, Modifier.fillMaxWidth())
+            return@Column
+        }
+        val u = user.value
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Artwork(u?.images?.firstOrNull()?.url, u?.id ?: "spotify-me", Modifier.size(84.dp), CircleShape, icon = Icons.Rounded.Person)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(u?.display_name ?: "Spotify listener", color = Wave.White, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+                Text("Signed in with Spotify", color = Wave.Muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (!sp.canControl) { Spacer(Modifier.height(16.dp)); SpotifyReconnectCard() }
+    }
+    MenuRow(Icons.Rounded.MusicNote, "Your Spotify library", "Liked Songs, playlists and search") { nav.route("spotify") }
+    MenuRow(Icons.Rounded.Logout, "Sign out", "Disconnects Spotify from Wave") { app.spotifyPlayer.clear(); sp.disconnect() }
 }
