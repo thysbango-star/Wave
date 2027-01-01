@@ -1,5 +1,7 @@
 package app.wave.android
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.app.Application
 import app.wave.android.data.ApiException
 import app.wave.android.data.Me
@@ -41,6 +43,13 @@ class WaveApp : Application(), ImageLoaderFactory {
         spotifyPlayer = SpotifyPlayer(this, spotify, appScope)
         spotifyPlayer.onStart = { player.pause() }
         account.refresh()
+        app.wave.android.data.LocalPlaylists.init(this)
+        // The widget follows the song and whether it's playing (not every tick of the progress line).
+        appScope.launch {
+            kotlinx.coroutines.flow.combine(player.state, spotifyPlayer.state) { _, _ -> app.wave.android.widget.NowPlaying.now().copy(progress = 0f) }
+                .distinctUntilChanged()
+                .collectLatest { kotlinx.coroutines.delay(400); app.wave.android.widget.WaveWidget.refresh(this@WaveApp) }
+        }
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

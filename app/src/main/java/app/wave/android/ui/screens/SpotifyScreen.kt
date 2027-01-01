@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,9 +102,12 @@ fun SpotifyBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SpotifyRow(title: String, subtitle: String, art: String?, seed: String, explicit: Boolean = false, playing: Boolean = false, trailing: ImageVector = Icons.Rounded.PlayArrow, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun SpotifyRow(title: String, subtitle: String, art: String?, seed: String, explicit: Boolean = false, playing: Boolean = false, trailing: ImageVector = Icons.Rounded.PlayArrow,
+                       onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(10.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp))
+            .combinedClickable(onLongClickLabel = if (onLongClick != null) "Add to playlist" else null, onLongClick = onLongClick, onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(art, seed, Modifier.size(56.dp), RoundedCornerShape(12.dp))
@@ -124,11 +128,14 @@ private fun SpotifyRow(title: String, subtitle: String, art: String?, seed: Stri
 fun SpotifyTrackItem(t: SpTrack, list: List<SpTrack> = listOf(t), index: Int = 0, contextUri: String? = null) {
     val player = WaveApp.instance.spotifyPlayer
     val now by player.state.collectAsState()
+    var adding by remember { mutableStateOf(false) }
     SpotifyRow(
         t.name, t.artists.joinToString(", ") { it.name } + (t.album?.name?.let { " · $it" } ?: ""),
         t.album?.images.bestArt(), t.id ?: t.name, t.explicit,
         playing = now.playing && now.track?.uri != null && now.track?.uri == t.uri,
+        onLongClick = { adding = true },
     ) { player.play(list, index, contextUri) }
+    if (adding) AddToLocalSheet(app.wave.android.data.LocalEntry(sp = t)) { adding = false }
 }
 
 /** Shown when the saved connection predates playback permissions. */

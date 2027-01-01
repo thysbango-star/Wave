@@ -136,9 +136,10 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
 @Composable
 fun rememberArtworkColor(url: String?, fallback: Color = Wave.Forest700): Color {
     val context = LocalContext.current
-    var color by remember(url) { mutableStateOf(fallback) }
+    // Not keyed on the url: the colour fades from the last song's to the new one, never through dark green.
+    var color by remember { mutableStateOf(fallback) }
     LaunchedEffect(url) {
-        if (url.isNullOrBlank()) { color = fallback; return@LaunchedEffect }
+        if (url.isNullOrBlank()) return@LaunchedEffect
         runCatching {
             val req = ImageRequest.Builder(context).data(url).allowHardware(false).size(96).build()
             val result = context.imageLoader.execute(req)
@@ -167,6 +168,10 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
+    val found by androidx.compose.runtime.produceState("", t.id, t.title) {
+        value = if (t.lyrics.isBlank()) app.wave.android.data.Lyrics.find(t.title, t.artist_name, t.album_title, t.duration_sec) else ""
+    }
+    val lyrics = t.lyrics.ifBlank { found }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var dragTotal by remember { mutableFloatStateOf(0f) }
@@ -294,7 +299,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 Icon(Icons.Rounded.VolumeUp, null, tint = Wave.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
             }
 
-            if (t.lyrics.isNotBlank()) {
+            if (lyrics.isNotBlank()) {
                 Spacer(Modifier.height(16.dp))
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Wave.Glass)
@@ -302,7 +307,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
                 ) {
                     Text("Lyrics", color = Wave.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
-                    Text(parseLyrics(t.lyrics).take(6).joinToString("\n") { it.text }, color = Wave.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(parseLyrics(lyrics).take(6).joinToString("\n") { it.text }, color = Wave.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
                     Text("Tap for full-screen lyrics", color = Wave.White.copy(alpha = .5f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp))
                 }
             }
@@ -318,7 +323,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
     }
 
     if (showQueue) QueueSheet(state) { showQueue = false }
-    if (showLyrics) LyricsScreen(state, t, art, onClose = { showLyrics = false }, onShare = { showShare = true })
+    if (showLyrics) LyricsScreen(state, t.copy(lyrics = lyrics), art, onClose = { showLyrics = false }, onShare = { showShare = true })
     if (showShare) ShareCardSheet(t, art) { showShare = false }
 }
 

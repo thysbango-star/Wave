@@ -84,6 +84,7 @@ fun TrackActionsSheet(track: Track, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var liked by remember { mutableStateOf(track.liked) }
     var addTo by remember { mutableStateOf(false) }
+    var addLocal by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf(false) }
     val signedIn = app.account.signedIn
 
@@ -100,6 +101,7 @@ fun TrackActionsSheet(track: Track, onDismiss: () -> Unit) {
                 // Outside source (Audius): queue it here, and credit / link back to the artist's home.
                 SheetAction(Icons.Rounded.PlaylistPlay, "Play next") { app.player.enqueue(track, next = true); onDismiss() }
                 SheetAction(Icons.Rounded.QueueMusic, "Add to queue") { app.player.enqueue(track, next = false); onDismiss() }
+                SheetAction(Icons.Rounded.PlaylistAdd, "Add to playlist") { addLocal = true }
                 track.external_artist_url?.let { url -> SheetAction(Icons.Rounded.Person, "${track.artist_name} on Audius") { openExternal(context, url) } }
                 track.external_url?.let { url -> SheetAction(Icons.Rounded.OpenInNew, "Open on Audius") { openExternal(context, url) } }
                 SheetAction(Icons.Rounded.Share, "Share") { share(context, "${track.title} — ${track.artist_name}", track.external_url) }
@@ -111,7 +113,8 @@ fun TrackActionsSheet(track: Track, onDismiss: () -> Unit) {
             }
             SheetAction(Icons.Rounded.PlaylistPlay, "Play next") { app.player.enqueue(track, next = true); onDismiss() }
             SheetAction(Icons.Rounded.QueueMusic, "Add to queue") { app.player.enqueue(track, next = false); onDismiss() }
-            SheetAction(Icons.Rounded.PlaylistAdd, "Add to playlist") { if (!signedIn) { onDismiss(); nav.signIn() } else addTo = true }
+            // Without a Wave account, playlists live on this phone (and still work).
+            SheetAction(Icons.Rounded.PlaylistAdd, "Add to playlist") { if (!signedIn || !track.isWave) addLocal = true else addTo = true }
             if (track.artist_id.isNotBlank()) SheetAction(Icons.Rounded.Person, "Go to artist") { onDismiss(); nav.artist(track.artist_id) }
             track.album_id?.let { id -> SheetAction(Icons.Rounded.Album, "Go to album") { onDismiss(); nav.album(id) } }
             SheetAction(Icons.Rounded.Info, "Song details") { onDismiss(); nav.track(track.id) }
@@ -122,6 +125,7 @@ fun TrackActionsSheet(track: Track, onDismiss: () -> Unit) {
         }
     }
     if (addTo) AddToPlaylistSheet(track) { addTo = false; onDismiss() }
+    if (addLocal) AddToLocalSheet(app.wave.android.data.LocalEntry(track = track)) { addLocal = false; onDismiss() }
     if (report) ReportDialog("track", track.id, track.title) { report = false }
 }
 

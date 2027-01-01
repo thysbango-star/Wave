@@ -57,6 +57,7 @@ import app.wave.android.ui.components.EmptyState
 import app.wave.android.ui.components.Load
 import app.wave.android.ui.components.LocalNav
 import app.wave.android.ui.components.MusicianBadge
+import app.wave.android.ui.components.SectionHeader
 import app.wave.android.ui.components.TrackRow
 import app.wave.android.ui.components.WaveLoader
 import app.wave.android.ui.components.glass
@@ -79,12 +80,17 @@ fun LibraryScreen(bottomPadding: Dp) {
     var creating by remember { mutableStateOf(false) }
     val signedIn = me != null
     val lib = rememberLoad(version, me?.id) { if (app.account.signedIn) app.api.library() else null }
+    // Playlists on this phone: they work with or without a Wave account.
+    var openLocal by rememberSaveable { mutableStateOf<String?>(null) }
+    var creatingLocal by remember { mutableStateOf(false) }
+    openLocal?.let { id -> LocalPlaylistScreen(id, bottomPadding) { openLocal = null }; return }
+    if (creatingLocal) NewLocalPlaylistDialog(null, onDismiss = { creatingLocal = false }) { openLocal = it }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
         item {
             Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Your Library", color = Wave.White, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                if (signedIn) IconButton(onClick = { creating = true }, modifier = Modifier.glass(CircleShape)) { Icon(Icons.Rounded.Add, "New playlist", tint = Wave.White) }
+                IconButton(onClick = { if (signedIn) creating = true else creatingLocal = true }, modifier = Modifier.glass(CircleShape)) { Icon(Icons.Rounded.Add, "New playlist", tint = Wave.White) }
             }
             Spacer(Modifier.height(12.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -100,11 +106,13 @@ fun LibraryScreen(bottomPadding: Dp) {
             return@LazyColumn
         }
         if (!signedIn && !app.api.isConfigured) {
-            // No Wave account yet: your library is your Spotify library.
+            // No Wave account yet: your playlists live on this phone, and the rest of your library is your Spotify library.
+            if (tab == "Playlists") item { LocalPlaylistRows { openLocal = it } }
             item { SpotifyHomeSection() }
             return@LazyColumn
         }
         if (!signedIn) {
+            if (tab == "Playlists") item { LocalPlaylistRows { openLocal = it } }
             item {
                 EmptyState("Your music, everywhere", "Sign in to keep playlists, liked songs and followed artists in sync between the Wave app and the website.", action = "Sign in", onAction = nav.signIn)
             }
@@ -134,6 +142,8 @@ fun LibraryScreen(bottomPadding: Dp) {
                         Artwork(p.artwork_url, p.id, Modifier.size(64.dp), RoundedCornerShape(16.dp))
                     }) { nav.playlist(p.id) }
                 }
+                item { SectionHeader("On this phone", Modifier.padding(top = 12.dp)) }
+                item { LocalPlaylistRows { openLocal = it } }
             }
             "Liked" -> {
                 if (l.liked_tracks.isEmpty()) item { EmptyState("No liked songs yet", "Tap the like button on any song to save it here.") }

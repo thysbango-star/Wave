@@ -55,20 +55,30 @@ class SpotifyPlayer(private val context: Context, private val sp: Spotify, priva
 
     fun setForeground(on: Boolean) {
         foreground = on
-        if (on) start() else { poller?.cancel(); poller = null }
+        // Back on screen: catch up at once, so the player never shows a song that already ended.
+        if (on) { scope.launch { refresh() }; start() }
     }
 
+    /**
+     * Keeps Wave in step with Spotify: every 3 s while playing on screen, every 15 s in the background while a Spotify
+     * song started here is playing (so the notification-less player, widgets and lock screen stay right), and at once
+     * when the song should have ended. Stops in the background when nothing plays.
+     */
     private fun start() {
         if (poller?.isActive == true) return
         poller = scope.launch {
             var lastPoll = 0L
             while (isActive) {
                 val now = System.currentTimeMillis()
-                val interval = if (_state.value.playing) 5_000L else 20_000L
-                if (sp.connected.value && sp.canControl && now - lastPoll >= interval) { lastPoll = now; refresh() }
+                val s = _state.value
+                if (!foreground && !(s.playing && startedHere)) break
+                val interval = when { !foreground -> 15_000L; s.playing -> 3_000L; else -> 20_000L }
+                val ended = s.playing && s.durationMs > 0 && s.progressMs >= s.durationMs - 300
+                if (sp.connected.value && sp.canControl && (now - lastPoll >= interval || (ended && now - lastPoll >= 800))) { lastPoll = now; refresh() }
                 if (_state.value.playing) _state.value = _state.value.let { it.copy(progressMs = (it.progressMs + 500).coerceAtMost(it.durationMs)) }
                 delay(500)
             }
+            poller = null
         }
     }
 
@@ -96,6 +106,7 @@ class SpotifyPlayer(private val context: Context, private val sp: Spotify, priva
         val wholeContext = contextUri != null && targetUri == contextUri
         onStart()
         startedHere = true
+        start()
         _state.value = if (wholeContext) _state.value.copy(playing = true, active = true, contextUri = contextUri, progressMs = 0)
             else UiState(track = target, playing = true, durationMs = target.duration_ms, contextUri = contextUri, active = true, device = _state.value.device)
         holdUntil = System.currentTimeMillis() + 1500
@@ -154,7 +165,8 @@ class SpotifyPlayer(private val context: Context, private val sp: Spotify, priva
         holdUntil = System.currentTimeMillis() + 1500
         scope.launch {
             runCatching { call() }.onFailure { _messages.tryEmit(it.message ?: "Spotify didn't respond.") }
-            delay(700); holdUntil = 0; refresh()
+            delay(450); holdUntil = 0; refresh()
+            delay(900); refresh()
         }
     }
 
