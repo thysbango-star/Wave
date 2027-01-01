@@ -1,5 +1,6 @@
 package app.wave.android.ui.screens
 
+import app.wave.android.data.LocalEntry
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -125,7 +126,7 @@ fun TrackActionsSheet(track: Track, onDismiss: () -> Unit) {
         }
     }
     if (addTo) AddToPlaylistSheet(track) { addTo = false; onDismiss() }
-    if (addLocal) AddToLocalSheet(app.wave.android.data.LocalEntry(track = track)) { addLocal = false; onDismiss() }
+    if (addLocal) AddToLocalSheet(LocalEntry(track = track)) { addLocal = false; onDismiss() }
     if (report) ReportDialog("track", track.id, track.title) { report = false }
 }
 

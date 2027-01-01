@@ -1,5 +1,6 @@
 package app.wave.android.ui.screens
 
+import app.wave.android.data.Lyrics
 import android.graphics.drawable.BitmapDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -169,7 +170,7 @@ fun FullPlayer(state: PlayerState, onCollapse: () -> Unit) {
     var showLyrics by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
     val found by androidx.compose.runtime.produceState("", t.id, t.title) {
-        value = if (t.lyrics.isBlank()) app.wave.android.data.Lyrics.find(t.title, t.artist_name, t.album_title, t.duration_sec) else ""
+        value = if (t.lyrics.isBlank()) Lyrics.find(t.title, t.artist_name, t.album_title, t.duration_sec) else ""
     }
     val lyrics = t.lyrics.ifBlank { found }
     var dragging by remember { mutableStateOf(false) }
